@@ -1,0 +1,173 @@
+version: "2.0"
+
+screen:
+  name: 평가 실행
+  id: wizard_run
+  parent: wizard
+  layout: single-column
+  description: RunButton 상태머신 + ProgressMonitor (4 sub-sections)
+
+state:
+  store: zustand
+  scope: wizard
+  fields:
+    - { name: runState, type: enum, values: [idle, running, paused, done], default: idle }
+    - { name: isLoading, type: boolean, default: false }
+    - { name: pollingInterval, type: number, default: 500 }
+
+data_requirements:
+  - resource: evaluation_run
+    needs: [runId, state, completed, total, progressPercent, completedPerModel, totalPerModel, currentTask, failures, estimatedRemainingSec]
+  - resource: model_call_task
+    needs: [endpointId, model, repetitionIndex, elapsedSeconds]
+  - resource: model_call_failure
+    needs: [endpointId, model, errorType, errorMessage]
+
+components:
+  - id: section_title
+    type: text
+    position: main
+    function: 섹션 제목 + 설명
+    props:
+      - { name: title, type: string, value: "평가 실행" }
+      - { name: subtitle, type: string, value: "LLM 함수 호출 평가 실행" }
+
+  - id: run_button
+    type: button
+    position: main
+    function: 4-state 머신 (idle/running/paused/done)
+    data_source:
+      resource: evaluation_run
+    props:
+      - { name: state, type: enum, values: [idle, running, paused, done] }
+      - { name: isLoading, type: boolean }
+    states:
+      - idle: { label: "[평가]", onClick: startEvaluation(), disabled: false }
+      - running: { label: "[취소]", onClick: cancelEvaluation(), disabled: false, spinner: true }
+      - paused: { label: "[재개]", onClick: resumeEvaluation(), disabled: false, icon: play }
+      - done: { label: "[완료]", onClick: null, disabled: true, icon: checkmark }
+    events:
+      - { name: onStart, payload: "void", action: "Zustand.startEvaluation()" }
+      - { name: onCancel, payload: "void", action: "Zustand.cancelEvaluation()" }
+      - { name: onResume, payload: "void", action: "Zustand.resumeEvaluation()" }
+
+  - id: progress_monitor
+    type: card
+    position: main
+    function: 4-섹션 진행 상태 모니터 (Overall/Per-Model/Current/Failures)
+    visibility: evaluation_run.state != idle
+    data_source:
+      resource: evaluation_run
+    children: [overall_progress, per_model_progress, current_task_monitor, failures_panel]
+
+  - id: overall_progress
+    type: section
+    position: main
+    function: 전체 진행도
+    data_source:
+      resource: evaluation_run
+    props:
+      - { name: completed, type: number }
+      - { name: total, type: number }
+      - { name: progressPercent, type: number }
+      - { name: estimatedRemainingSec, type: number }
+    content:
+      - title: "전체 진행도"
+      - text: "{completed} / {total} 완료 ({progressPercent}%)"
+      - text: "⏱️ 예상 남은 시간: ~{remainingMinutes}분"
+      - progress_bar: { value: progressPercent, animated: true, color: blue }
+
+  - id: per_model_progress
+    type: section
+    position: main
+    function: 모델별 진행도 (각 모델당 행)
+    data_source:
+      resource: evaluation_run
+    props:
+      - { name: completedPerModel, type: Record<string, number> }
+      - { name: totalPerModel, type: Record<string, number> }
+    content:
+      - title: "모델별 진행도"
+      - for_each_model:
+          - text: "{model}: {completed}/{total} ({percentage}%)"
+          - icon: checkmark (if percentage == 100)
+          - progress_bar: { value: percentage, color: blue }
+
+  - id: current_task_monitor
+    type: section
+    position: main
+    function: 진행 중인 단일 호출 표시
+    visibility: evaluation_run.currentTask != null
+    data_source:
+      resource: model_call_task
+    props:
+      - { name: endpointId, type: string }
+      - { name: model, type: string }
+      - { name: repetitionIndex, type: number }
+      - { name: elapsedSeconds, type: number }
+    content:
+      - title: "진행 중인 작업"
+      - text: "처리 중: {endpointId}"
+      - text: "[{model}] 반복 {repetitionIndex}/totalReps"
+      - text: "⏳ {elapsedSeconds}초 경과"
+
+  - id: failures_panel
+    type: section
+    position: main
+    function: 실패 작업 목록 + 재시도/스킵 액션
+    visibility: failures.length > 0
+    data_source:
+      resource: model_call_failure
+    props:
+      - { name: failures, type: model_call_failure[] }
+    content:
+      - title: "⚠️ {failureCount}개 실패"
+      - for_each_failure:
+          - text: "⚠️ {endpointId} ({model}): {errorMessage}"
+      - action_buttons:
+          - { label: "[재시도]", onClick: retryFailed() }
+          - { label: "[계속]", onClick: skipAndContinue() }
+
+interactions:
+  - trigger: RunButton clicked (idle state)
+    action: "POST /evaluate → Zustand.startEvaluation()"
+    target: evaluation_run store
+  - trigger: evaluation_run.state = running
+    action: "poll evaluation_run every 500ms from sessionStorage"
+    target: ProgressMonitor component
+  - trigger: failure occurs
+    action: "append to failures list + auto-show failures_panel"
+    target: failures_panel
+  - trigger: [재시도] clicked
+    action: "retry failed tasks with exponential backoff"
+    target: backend
+  - trigger: evaluation_run.state = done
+    action: "stop polling + show RunButton as done state"
+    target: wizard flow
+
+navigation:
+  enters_from: [wizard_config]
+  exits_to: [wizard_result]
+  guards:
+    - "exit to result": "evaluation_run.state == done"
+
+tests:
+  - name: 평가 시작 후 진행도 표시
+    when: "[평가] 버튼 클릭"
+    then: ["RunButton → [취소] 상태", "ProgressMonitor 자동 표시", "500ms 폴링 시작"]
+
+  - name: 진행도 실시간 업데이트
+    when: "평가 진행 중"
+    then: ["overall_progress 업데이트", "per_model_progress 갱신", "current_task_monitor 동기화"]
+
+  - name: 실패 작업 표시
+    when: "LLM 호출 실패"
+    then: ["failures_panel 자동 표시", "[재시도] [계속] 버튼 활성"]
+
+  - name: 평가 완료 시 결과 자동 진행
+    when: "evaluation_run.state = done"
+    then: ["RunButton → [완료] 상태 (비활성)", "Result Section 4 자동 표시"]
+
+  - name: 취소 버튼으로 중단
+    when: "평가 진행 중 [취소] 클릭"
+    then: ["evaluation_run.state = cancelled", "ProgressMonitor 숨김", "RunButton → idle로 복귀"]

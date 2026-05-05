@@ -1,0 +1,104 @@
+version: "2.0"
+
+# ============================================================
+# Shared Components — 여러 화면에 재사용되는 컴포넌트
+# ------------------------------------------------------------
+# shadcn/ui로 구현되는 기본 컴포넌트(Button, Input, Card 등)는
+# 별도 정의하지 않는다. 본 파일은 도메인 특화 + 다중 위치에서
+# 공유되는 컴포넌트만 정의한다.
+# ============================================================
+
+components:
+
+  # ----------------------------------------------------------
+  # 점수 시각화 — Heatmap/CompareTable/Drilldown에서 공유
+  # ----------------------------------------------------------
+  - id: ScoreCell
+    type: badge
+    function: 0-100 점수를 ScoreSeverity 색상으로 렌더링
+    props:
+      - { name: score,    type: Score | null }
+      - { name: showText, type: boolean, default: true }
+      - { name: size,     type: "sm | md | lg", default: md }
+    behavior:
+      - null 점수는 "—" + 회색 배경
+      - 색상은 shared/types.yaml의 ScoreSeverity.mapping 사용
+
+  - id: ScoreBar
+    type: progress-bar
+    function: 가로 진행 바 + 좌측 라벨 + 우측 점수, 색상 코딩
+    props:
+      - { name: label,     type: string }
+      - { name: score,     type: Score }
+      - { name: width,     type: "string", default: "100%" }
+    used_by:
+      - SpecSummaryCard (x-question coverage)
+      - StaticDiagnosticPreview (A1/A2)
+      - ScoreSummaryHeader (모델별 총점)
+
+  - id: AxisLabel
+    type: link
+    function: A1-A6 약어를 호버 시 풀네임 + 카테고리 툴팁으로 표시
+    props:
+      - { name: axis,        type: AxisId }
+      - { name: variant,     type: "abbr | full | both", default: abbr }
+    behavior:
+      - 클릭 시 정의 모달(축 의미·계산식·예시)
+      - 06-screens.md 부록에서 풀네임 매핑 사용
+
+  # ----------------------------------------------------------
+  # 진행 상황 — Section3 + 작은 인라인 표시
+  # ----------------------------------------------------------
+  - id: SegmentedProgress
+    type: progress-bar
+    function: 다중 모델 동시 진행을 막대 여러 개로 표시
+    props:
+      - { name: segments,  type: "list<{label: string, percent: number, status: enum}>" }
+      - { name: animated,  type: boolean, default: true }
+    used_by:
+      - ProgressMonitor.section2_per_model
+
+  - id: TaskCardMini
+    type: card
+    function: 현재 처리 중 단일 호출 표시 (endpoint + model + repetition + 경과)
+    data_source:
+      resource: model_call_task
+    props:
+      - { name: task,       type: model_call_task }
+      - { name: tickIntervalMs, type: number, default: 500 }
+
+  # ----------------------------------------------------------
+  # 알림/배너
+  # ----------------------------------------------------------
+  - id: SeverityBanner
+    type: banner
+    function: 상태에 맞는 색·아이콘으로 메시지 박스 + 옵션 액션 버튼
+    props:
+      - { name: severity, type: ScoreSeverity }
+      - { name: title,    type: string }
+      - { name: message,  type: string }
+      - { name: actions,  type: "list<{label: string, onClick: function}>", optional: true }
+
+  - id: SecuredKeyBadge
+    type: badge
+    function: API Key 저장 상태(sessionStorage only) 안내 (config + run 화면 공통)
+    props:
+      - { name: keyPresent, type: boolean }
+    behavior:
+      - 항상 "sessionStorage only" 마이크로카피 + 잠금 아이콘
+      - 보안 원칙(09-risks.md) 시각화
+
+  # ----------------------------------------------------------
+  # 익스포트
+  # ----------------------------------------------------------
+  - id: ExportMenu
+    type: button-group
+    function: PNG/JSON/Markdown 익스포트 트리거 (sticky footer)
+    props:
+      - { name: formats, type: "list<ExportFormat>" }
+      - { name: target,  type: "evaluation_result" }
+    events:
+      - { name: onExport, payload: ExportFormat, action: 클라이언트에서 파일 생성 후 다운로드 }
+    used_by:
+      - wizard_result (sticky footer)
+      - drawer_endpoint_drilldown (드로어 전용 라이트 버전)

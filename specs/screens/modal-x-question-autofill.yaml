@@ -1,0 +1,152 @@
+version: "2.0"
+
+screen:
+  name: x-질문 자동 보충 검수 모달
+  id: modal_xq_autofill
+  parent: wizard_intake
+  layout: overlay
+  description: 누락된 엔드포인트 x-질문 자동 생성 후 사용자 검수
+
+state:
+  store: zustand
+  scope: modal
+  fields:
+    - { name: isVisible, type: boolean, default: false }
+    - { name: isVirtualizing, type: boolean, default: true }
+    - { name: visibleRange, type: object, note: "{ start: 0, end: 10 }" }
+    - { name: editingEndpointId, type: string, nullable: true }
+    - { name: customReviewMode, type: boolean, default: false }
+    - { name: selectedForApproval, type: string[], default: [] }
+
+data_requirements:
+  - resource: x_question_set
+    needs: [missing, missingEndpoints, autofillCandidates, approvalState]
+  - resource: autofill_candidate
+    needs: [endpointId, suggested, edited, confidence, status]
+
+components:
+  - id: modal_header
+    type: section
+    position: header
+    function: 모달 제목 + 설명
+    props:
+      - { name: title, type: string, value: "자동 생성된 x-질문 검수" }
+      - { name: description, type: string, value: "AI가 누락된 엔드포인트의 자연어 의도를 생성했습니다. 검토 후 승인해주세요." }
+
+  - id: candidate_list
+    type: list
+    position: main
+    function: 가상화된 리스트 (5-10개씩 로드)
+    data_source:
+      resource: autofill_candidate
+    props:
+      - { name: items, type: autofill_candidate[] }
+      - { name: itemHeight, type: number, value: 120 }
+      - { name: overscan, type: number, value: 5 }
+    children: [candidate_row]
+    events:
+      - { name: onScroll, payload: "{ scrollTop: number }", action: "update visibleRange for virtualization" }
+
+  - id: candidate_row
+    type: section
+    position: main
+    function: 각 후보 행 (endpoint + suggested text + buttons)
+    props:
+      - { name: endpointId, type: string }
+      - { name: suggested, type: string }
+      - { name: edited, type: string, nullable: true }
+      - { name: confidence, type: number }
+      - { name: status, type: enum, values: [pending, kept, edited, removed] }
+    content:
+      - header: "{endpointId}" (bold)
+      - confidence_badge: "신뢰도 {confidence}%"
+      - textarea_or_text:
+          - if status == editing: { type: textarea, value: edited || suggested, placeholder: "수정..." }
+          - else: { type: text, value: suggested, click_to_edit: true }
+      - action_buttons:
+          - if status == pending: [{ label: "[편집]", onClick: startEdit() }, { label: "[유지]", onClick: markKept() }, { label: "[제거]", onClick: markRemoved() }]
+          - if status == editing: [{ label: "[저장]", onClick: saveEdit() }, { label: "[취소]", onClick: cancelEdit() }]
+          - if status == kept: [{ label: "[변경]", onClick: startEdit() }, { label: "[제거]", onClick: markRemoved() }]
+          - if status == removed: [{ label: "[복원]", onClick: restore() }]
+
+  - id: modal_footer
+    type: section
+    position: footer
+    function: 액션 버튼 (Cancel / Approve All / Custom Review)
+    props:
+      - { name: customReviewMode, type: boolean }
+      - { name: onCancel, type: () => void }
+      - { name: onApproveAll, type: () => void }
+      - { name: onToggleCustom, type: () => void }
+    children:
+      - button: { label: "[취소]", onClick: closeModal() }
+      - button: { label: "[모두 승인]", onClick: approveAllCandidates(), disabled: customReviewMode }
+      - button: { label: "[선택적 검수]", onClick: toggleCustomReviewMode() }
+
+  - id: custom_review_checkboxes
+    type: section
+    position: footer
+    function: 선택적 검수 모드 — 개별 체크박스
+    visibility: customReviewMode
+    props:
+      - { name: candidates, type: autofill_candidate[] }
+      - { name: selectedForApproval, type: string[] }
+    content:
+      - for_each_candidate:
+          - checkbox: { label: "{endpointId}", value: endpointId, checked: isSelected() }
+    events:
+      - { name: onChange, payload: "string[]", action: "update selectedForApproval" }
+
+interactions:
+  - trigger: x_question_set.coveragePercent < 100 && initial parse
+    action: "set isVisible = true + fetchAutofillCandidates()"
+    target: modal_xq_autofill
+  - trigger: candidate row text clicked
+    action: "set editingEndpointId + enable textarea"
+    target: candidate_row
+  - trigger: [유지] clicked
+    action: "set status = kept → Zustand.setCandidateStatus()"
+    target: store
+  - trigger: [제거] clicked
+    action: "set status = removed → Zustand.setCandidateStatus()"
+    target: store
+  - trigger: [모두 승인] clicked
+    action: "approveAll kept candidates → Zustand.approveXQuestions() → close modal"
+    target: wizard_intake
+  - trigger: [취소] clicked
+    action: "discard changes → close modal → back to Section 1"
+    target: wizard_intake
+  - trigger: scroll in candidate_list
+    action: "update visibleRange for virtualization"
+    target: candidate_list
+
+navigation:
+  triggered_by: [wizard_intake]
+  modal_type: overlay
+  animation: slide-up or fade-in
+  backdrop: semi-transparent (z-index higher)
+
+tests:
+  - name: 모달 자동 트리거
+    when: "x-q 커버리지 < 100% && 초기 파스"
+    then: ["XQuestionAutoFillModal 자동 표시", "자동 생성된 후보 리스트"]
+
+  - name: 가상화된 리스트 로드
+    when: "모달 열림 && 후보 > 10개"
+    then: ["처음 5-10개만 렌더링", "스크롤 시 동적 로드"]
+
+  - name: 개별 후보 편집 및 저장
+    when: "후보 행 텍스트 클릭"
+    then: ["textarea 활성화 + 포커스", "[편집] → [저장]/[취소] 토글"]
+
+  - name: 모두 승인 액션
+    when: "[모두 승인] 버튼 클릭"
+    then: ["모든 kept 후보 승인 → approvalState = approved", "모달 닫기 + Section 1로 복귀"]
+
+  - name: 선택적 검수
+    when: "[선택적 검수] 토글"
+    then: ["개별 체크박스 표시", "선택된 것만 승인 가능"]
+
+  - name: 취소 시 변경 사항 무시
+    when: "[취소] 클릭"
+    then: ["변경 사항 모두 폐기", "커버리지 유지", "모달 닫기"]

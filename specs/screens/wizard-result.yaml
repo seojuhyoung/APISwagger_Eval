@@ -1,0 +1,175 @@
+version: "2.0"
+
+screen:
+  name: 결과 분석
+  id: wizard_result
+  parent: wizard
+  layout: single-column
+  description: 6축 점수 + 레이더 차트 + 엔드포인트 히트맵 + 익스포트
+
+state:
+  store: zustand
+  scope: wizard
+  fields:
+    - { name: selectedEndpointId, type: string, nullable: true }
+    - { name: showBreakdown, type: boolean, default: false }
+    - { name: sortColumn, type: string, default: "overall" }
+    - { name: sortDir, type: enum, values: [asc, desc], default: desc }
+
+data_requirements:
+  - resource: evaluation_result
+    needs: [models, byModel, byEndpoint, completedAt]
+  - resource: model_score_summary
+    needs: [model, A1, A2, A3, A4, A5, A6, overall, rank]
+  - resource: endpoint_score_row
+    needs: [endpointId, xQuestion, scoresByModel, overallAvg, severity, weakestAxis]
+
+components:
+  - id: section_title
+    type: text
+    position: main
+    function: 섹션 제목 + 설명
+    props:
+      - { name: title, type: string, value: "결과" }
+      - { name: subtitle, type: string, value: "평가 완료. 6축 점수와 분석 검토" }
+
+  - id: score_summary_header
+    type: card
+    position: main
+    function: 모델별 총점 카드 (3-컬럼 그리드)
+    data_source:
+      resource: model_score_summary
+    children: [model_score_cards]
+
+  - id: model_score_cards
+    type: card
+    position: main
+    function: 각 모델당 점수 + 진행 바 + 순위 배지
+    props:
+      - { name: models, type: string[] }
+      - { name: scores, type: Record<string, number> }
+    content:
+      - for_each_model:
+          - header: "{modelName}"
+          - score: "{score}/100" (colored)
+          - progress_bar: { value: score, color: auto }
+          - badge: "✓ Best | — Baseline | ○ Weakest"
+      - footer: "Overall (avg): {avgScore}/100"
+
+  - id: radar_chart_6axis
+    type: radar-chart
+    position: main
+    function: 6축 레이더 차트 (A1-A6, 모델별 오버레이)
+    data_source:
+      resource: evaluation_result
+    props:
+      - { name: axes, type: string[], value: ["A1", "A2", "A3", "A4", "A5", "A6"] }
+      - { name: axisLabels, type: Record<string, string>, value: { A1: "Description", A2: "Schema", A3: "Selection", A4: "Args", A5: "Plausibility", A6: "Refusal" } }
+      - { name: models, type: string[] }
+      - { name: data, type: object[] }
+    events:
+      - { name: onHover, payload: "string", action: "highlight corresponding row in table" }
+
+  - id: model_compare_table
+    type: table
+    position: main
+    function: 모델 × 축 점수 테이블 (정렬 가능)
+    data_source:
+      resource: model_score_summary
+    props:
+      - { name: columns, type: string[], value: ["Model", "A1", "A2", "A3", "A4", "A5", "A6", "Avg", "Stdev"] }
+      - { name: rows, type: object[] }
+      - { name: sortColumn, type: string }
+      - { name: sortDir, type: enum, values: [asc, desc] }
+    events:
+      - { name: onSort, payload: { column: string, dir: string }, action: "update sortColumn + sortDir" }
+
+  - id: chart_breakdown_toggle
+    type: tabs
+    position: main
+    function: [📊 차트] [📋 분석] 탭
+    props:
+      - { name: activeTab, type: enum, values: [charts, breakdown], default: charts }
+    children: [radar_chart_6axis, model_compare_table]
+
+  - id: endpoint_heatmap
+    type: table
+    position: main
+    function: 엔드포인트 × 축 점수 히트맵 (색상 코드)
+    data_source:
+      resource: endpoint_score_row
+    props:
+      - { name: endpoints, type: endpoint_score_row[] }
+      - { name: columns, type: string[], value: ["Endpoint", "A1", "A2", "A3", "A4", "A5", "A6", "Avg"] }
+    states:
+      - cell_colors: "🔴 <40 | 🟡 40-60 | 🟢 60-80 | 🟣 80-100"
+    events:
+      - { name: onRowClick, payload: "string (endpointId)", action: "showDrilldownDrawer(endpointId)" }
+    content:
+      - sticky_left_column: "Endpoint"
+      - scrollable_cells: "점수 (색상)"
+
+  - id: export_buttons
+    type: button-group
+    position: sticky-bottom
+    function: PNG/JSON/Markdown 익스포트
+    props:
+      - { name: onExportPNG, type: () => void }
+      - { name: onExportJSON, type: () => void }
+      - { name: onExportMarkdown, type: () => void }
+    children:
+      - button: { label: "[📥 PNG]", onClick: exportToPNG() }
+      - button: { label: "[📥 JSON]", onClick: exportToJSON() }
+      - button: { label: "[📥 Markdown]", onClick: exportToMarkdown() }
+
+  - id: action_buttons
+    type: button-group
+    position: main
+    function: [스웨거 수정] [새 평가] 네비게이션
+    props:
+      - { name: onEdit, type: () => void }
+      - { name: onNewEval, type: () => void }
+
+interactions:
+  - trigger: EndpointHeatmap 행 클릭
+    action: "set selectedEndpointId + show EndpointDrilldownDrawer"
+    target: drawer_endpoint_drilldown
+  - trigger: export button clicked
+    action: "generate report (PNG/JSON/MD) → download"
+    target: file system
+  - trigger: [스웨거 수정] clicked
+    action: "clear selectedEndpoint + scroll to Section 1"
+    target: wizard_intake
+  - trigger: [새 평가] clicked
+    action: "clear all state + scroll to Section 1 (fresh start)"
+    target: wizard_intake
+
+navigation:
+  enters_from: [wizard_run]
+  exits_to: [wizard_intake]
+  re_entry_action: "back button behavior"
+
+tests:
+  - name: 평가 결과 레이더 차트 표시
+    when: "평가 완료 후 Result Section 진입"
+    then: ["RadarChart 6축 표시", "모델별 오버레이 각각 다른 색상", "Legend 표시"]
+
+  - name: 모델 비교 테이블 정렬
+    when: "ModelCompareTable 열 헤더 클릭"
+    then: ["해당 열 정렬 (asc/desc 토글)", "Stdev 컬럼 표시 (rep > 1일 때)"]
+
+  - name: 엔드포인트 히트맵 색상 코드
+    when: "EndpointHeatmap 렌더링"
+    then: ["셀 색상 = overallAvg 구간별 자동 적용", "🔴 <40 | 🟡 40-60 | 🟢 60-80 | 🟣 80+"]
+
+  - name: 히트맵 행 클릭 시 드롤다운
+    when: "히트맵 행 클릭"
+    then: ["EndpointDrilldownDrawer 슬라이드인", "선택된 endpoint 데이터 로드", "4개 탭 (Scores/LLMResponse/AllReps/Tips)"]
+
+  - name: 익스포트 기능
+    when: "[📥 PNG] / [📥 JSON] / [📥 Markdown] 클릭"
+    then: ["각 포맷으로 리포트 생성 + 다운로드", "Toast 메시지 표시"]
+
+  - name: 뒤로 가기
+    when: "[스웨거 수정] 클릭"
+    then: ["Section 1로 스크롤", "기존 입력값 유지", "재평가 가능"]

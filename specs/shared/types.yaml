@@ -1,0 +1,111 @@
+version: "2.0"
+
+# ============================================================
+# Shared Types — 화면 간 공통 enum/type alias
+# ------------------------------------------------------------
+# 본 파일은 화면 명세에서 반복적으로 등장하는 식별자/상태/색상
+# 매핑을 한 곳에 모아 정합성을 유지한다. 04-data-model.md의
+# Zod 스키마는 이 타입들을 import해서 사용한다.
+# ============================================================
+
+types:
+
+  # ----------------------------------------------------------
+  # 평가 6축 — 화면/리소스/리포트에서 반복 등장
+  # ----------------------------------------------------------
+  - id: AxisId
+    kind: enum
+    values: [A1, A2, A3, A4, A5, A6]
+    labels:
+      A1: { full: Description Quality,        category: static,  method: llm_judge }
+      A2: { full: Schema Clarity,              category: static,  method: deterministic }
+      A3: { full: Endpoint Selection,          category: dynamic, method: deterministic }
+      A4: { full: Required Args Coverage,      category: dynamic, method: deterministic }
+      A5: { full: Argument Plausibility,       category: dynamic, method: llm_judge }
+      A6: { full: Refusal / Disambiguation,    category: dynamic, method: deterministic }
+
+  - id: AxisCategory
+    kind: enum
+    values: [static, dynamic]
+
+  - id: ScoringMethod
+    kind: enum
+    values: [deterministic, llm_judge]
+
+  # ----------------------------------------------------------
+  # 점수 → 시각화 매핑 (RadarChart, Heatmap, Drilldown 공유)
+  # ----------------------------------------------------------
+  - id: ScoreSeverity
+    kind: enum
+    values: [critical, warning, ok, excellent]
+    mapping:
+      critical:  { range: "[0, 40)",   color_token: red,    icon: x_circle }
+      warning:   { range: "[40, 60)",  color_token: amber,  icon: alert_triangle }
+      ok:        { range: "[60, 80)",  color_token: emerald,icon: check }
+      excellent: { range: "[80, 100]", color_token: violet, icon: star }
+
+  - id: Score
+    kind: alias
+    base: number
+    constraints: { min: 0, max: 100 }
+
+  - id: Percentage
+    kind: alias
+    base: number
+    constraints: { min: 0, max: 100 }
+
+  # ----------------------------------------------------------
+  # Wizard 흐름 상태
+  # ----------------------------------------------------------
+  - id: WizardStep
+    kind: enum
+    values: [intake, config, run, result]
+
+  - id: RunState
+    kind: enum
+    values: [idle, running, paused, done, cancelled, failed]
+
+  - id: ApprovalState
+    kind: enum
+    values: [idle, generating, awaiting_review, approved, rejected]
+
+  # ----------------------------------------------------------
+  # LLM 호출 / 실패
+  # ----------------------------------------------------------
+  - id: ModelCallStatus
+    kind: enum
+    values: [success, refusal, schema_error, timeout, network_error]
+
+  - id: ErrorType
+    kind: enum
+    values: [timeout, network, http_error, parse_error, refusal, unknown]
+
+  - id: TypeViolationKind
+    kind: enum
+    values: [type_mismatch, enum_violation, format_violation, pattern_violation]
+
+  # ----------------------------------------------------------
+  # 모델 랭크 (ScoreSummaryHeader 배지)
+  # ----------------------------------------------------------
+  - id: ModelRank
+    kind: enum
+    values: [best, baseline, mid, weakest]
+    badges:
+      best:     { label: "Best",     icon: check }
+      baseline: { label: "Baseline", icon: dot }
+      mid:      { label: "Mid",      icon: dot }
+      weakest:  { label: "Weakest",  icon: alert }
+
+  # ----------------------------------------------------------
+  # x-question 출처
+  # ----------------------------------------------------------
+  - id: XQuestionSource
+    kind: enum
+    values: [generator, autofilled, user_edited]
+
+  # ----------------------------------------------------------
+  # 익스포트 형식
+  # ----------------------------------------------------------
+  - id: ExportFormat
+    kind: enum
+    values: [png, json, markdown]

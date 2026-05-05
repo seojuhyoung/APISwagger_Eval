@@ -1,0 +1,79 @@
+version: "2.0"
+
+# ============================================================
+# Screen Index — Swagger LLM 친화성 평가 도구
+# ------------------------------------------------------------
+# 메인은 단일 라우트 "/"의 One-page Wizard.
+# 가독성을 위해 4 sections + 2 overlay를 별도 YAML로 분리한다.
+# ============================================================
+
+routes:
+  - path: /
+    screen: wizard
+    layout: single-page
+    title: Swagger LLM 친화성 평가
+
+screens:
+  # ---------- 메인 Wizard 컨테이너 ----------
+  - id: wizard
+    file: wizard.yaml
+    role: container
+    description: 4 sections를 세로로 합성하는 컨테이너 + sticky header
+
+  # ---------- Sections (세로 흐름) ----------
+  - id: wizard_intake
+    file: wizard-intake.yaml
+    role: section
+    parent: wizard
+    order: 1
+
+  - id: wizard_config
+    file: wizard-config.yaml
+    role: section
+    parent: wizard
+    order: 2
+
+  - id: wizard_run
+    file: wizard-run.yaml
+    role: section
+    parent: wizard
+    order: 3
+
+  - id: wizard_result
+    file: wizard-result.yaml
+    role: section
+    parent: wizard
+    order: 4
+
+  # ---------- Overlays ----------
+  - id: modal_xq_autofill
+    file: modal-x-question-autofill.yaml
+    role: modal
+    triggered_by: wizard_intake
+    description: x-question 누락 시 내부 LLM 자동 보충 검수 다이얼로그
+
+  - id: drawer_endpoint_drilldown
+    file: drawer-endpoint-drilldown.yaml
+    role: drawer
+    triggered_by: wizard_result
+    description: 히트맵 행 클릭 시 슬라이드인되는 endpoint 상세 드로어
+
+navigation:
+  flow:
+    primary: linear
+    order: [intake, config, run, result]
+    back_navigation: true
+    re_run_in_place: true
+  state_transitions:
+    - from: intake
+      to: config
+      condition: "spec.parsed && x_question_set.approvalState == 'approved'"
+    - from: config
+      to: run
+      condition: "evaluation_config.gatewayEndpoint && evaluation_config.apiKey && evaluation_config.models.length >= 1"
+    - from: run
+      to: result
+      condition: "evaluation_run.state == 'done'"
+    - from: result
+      to: intake
+      action: edit_swagger | new_evaluation

@@ -1,0 +1,175 @@
+version: "2.0"
+
+screen:
+  name: 스펙 인테이크
+  id: wizard_intake
+  parent: wizard
+  layout: single-column
+  description: OpenAPI 스펙 파일 업로드/파스트 + x-질문 검수
+
+state:
+  store: zustand
+  scope: wizard
+  fields:
+    - { name: activeTab, type: enum, values: [drop, paste], default: drop }
+    - { name: editorContent, type: string, default: "" }
+    - { name: parseError, type: string, nullable: true }
+    - { name: isParsing, type: boolean, default: false }
+    - { name: showXQModal, type: boolean, default: false }
+
+data_requirements:
+  - resource: swagger_spec
+    needs: [rawText, title, version, endpointCount, parameterCount, validationError]
+  - resource: x_question_set
+    needs: [total, filled, coveragePercent, missingEndpoints, autofillCandidates]
+  - resource: static_diagnostic_result
+    needs: [A1, A2, A2_breakdown]
+
+components:
+  - id: section_title
+    type: text
+    position: main
+    function: 섹션 제목 + 설명
+    props:
+      - { name: title, type: string, value: "스펙 인테이크" }
+      - { name: subtitle, type: string, value: "OpenAPI 3.1 스웨거를 업로드하고 품질 검토" }
+
+  - id: tab_selector
+    type: tabs
+    position: main
+    function: Drop 파일 vs Paste 텍스트 탭 전환
+    props:
+      - { name: activeTab, type: enum, values: [drop, paste] }
+      - { name: onTabChange, type: (tab: string) => void }
+
+  - id: dropzone
+    type: dropzone
+    position: main
+    function: YAML/JSON 파일 드래그 & 드롭 입력
+    data_source:
+      resource: swagger_spec
+    props:
+      - { name: accept, type: string, value: ".yaml,.yml,.json" }
+      - { name: maxSize, type: number, value: 10485760 }
+      - { name: isHovering, type: boolean }
+      - { name: isUploading, type: boolean }
+    states:
+      - idle: "📁 Drop YAML/JSON 파일 또는 클릭하여 찾기"
+      - hovering: "📁 파일을 여기 놓으세요"
+      - uploading: "🔄 파싱 중..."
+      - success: "✓ 로드됨: {filename}"
+      - error: "❌ {errorMessage}"
+    events:
+      - { name: onDrop, payload: "File[]", action: "validate + parse → Zustand.setSpec()" }
+      - { name: onClick, payload: "void", action: "trigger file picker dialog" }
+
+  - id: paste_area
+    type: editor
+    position: main
+    function: Monaco 에디터로 텍스트 직접 입력 (YAML/JSON)
+    props:
+      - { name: language, type: enum, values: [yaml, json], default: yaml }
+      - { name: height, type: number, value: 400 }
+      - { name: content, type: string }
+    events:
+      - { name: onContentChange, payload: "string", action: "update editorContent state" }
+
+  - id: parse_buttons
+    type: button-group
+    position: main
+    function: [파스] [초기화] 액션
+    props:
+      - { name: onParse, type: () => void }
+      - { name: onClear, type: () => void }
+
+  - id: spec_summary_card
+    type: card
+    position: main
+    function: 파싱 후 자동 표시 — 제목, 엔드포인트/파라미터 수, x-q 커버리지
+    visibility: spec.parsed != null
+    data_source:
+      resource: swagger_spec
+    props:
+      - { name: title, type: string, source: "spec.title" }
+      - { name: version, type: string, source: "spec.version" }
+      - { name: endpointCount, type: number }
+      - { name: parameterCount, type: number }
+      - { name: coveragePercent, type: number }
+      - { name: coverageColor, type: string, computed: "red(<50%) | yellow(50-80%) | green(80%+)" }
+    events:
+      - { name: onAutoFillClick, payload: "void", action: "showXQModal = true" }
+
+  - id: xq_coverage_progress
+    type: progress-bar
+    position: main
+    function: x-질문 커버리지 시각화 (0-100%)
+    props:
+      - { name: value, type: number }
+      - { name: label, type: string, format: "{filled}/{total} ({percentage}%)" }
+
+  - id: static_diagnostic_preview
+    type: card
+    position: main
+    function: A1·A2 정적 진단 미리보기
+    visibility: spec.parsed != null
+    data_source:
+      resource: static_diagnostic_result
+    props:
+      - { name: A1_score, type: number, nullable: true }
+      - { name: A2_score, type: number }
+      - { name: A2_breakdown, type: object }
+      - { name: onExpandDetails, type: () => void }
+    states:
+      - collapsed: "점수만 표시 (A1/100, A2/100)"
+      - expanded: "점수 + 분석 항목 전개"
+
+  - id: missing_xq_warning
+    type: alert
+    position: main
+    function: x-q 커버리지 < 100% 시 경고 + 액션 버튼
+    visibility: coveragePercent < 100
+    data_source:
+      resource: x_question_set
+    props:
+      - { name: missingCount, type: number }
+      - { name: onEditClick, type: () => void }
+      - { name: onAutoFillClick, type: () => void }
+    content: "⚠️ {missingCount}개 엔드포인트에 x-질문 누락"
+
+interactions:
+  - trigger: file dropped or selected
+    action: "validate YAML/JSON → parse with @scalar/openapi-parser"
+    target: swagger_spec store
+  - trigger: parse success
+    action: "compute x_question_set.coveragePercent + static_diagnostic A1/A2"
+    target: store
+  - trigger: coveragePercent < 100 && initial parse
+    action: "auto-show showXQModal = true"
+    target: modal_xq_autofill
+
+navigation:
+  enters_from: [start]
+  exits_to: [wizard_config]
+  guards:
+    - "exit to config": "spec.parsed != null && x_question_set.approvalState == 'approved'"
+
+tests:
+  - name: 유효한 스펙 파일 파싱
+    when: "유효한 OpenAPI 3.1 YAML 파일 드롭"
+    then: ["SpecSummaryCard 표시", "엔드포인트/파라미터 수 정확", "x-q 커버리지 계산"]
+
+  - name: x-질문 누락 시 자동 모달 트리거
+    when: "x-q 커버리지 < 100% && 초기 파스"
+    then: ["XQuestionAutoFillModal 자동 표시", "자동 생성된 질문 리스트"]
+
+  - name: 수동 파스트 편집 후 파스
+    when: "monaco에 스펙 입력 후 [파스] 클릭"
+    then: ["parseError 없으면 SpecSummaryCard 표시", "파스 에러면 에러 메시지 + 예시"]
+
+  - name: 정적 진단 A1/A2 표시
+    when: "스펙 파스 완료"
+    then: ["StaticDiagnosticPreview 표시", "A2 즉시 계산됨", "A1은 비동기 (LLM-Judge)"]
+
+  - name: [다음] 버튼은 승인 후에만 활성
+    when: "x_question_set.approvalState != 'approved'"
+    then: ["[다음] 버튼 비활성화"]

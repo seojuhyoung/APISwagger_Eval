@@ -1,0 +1,242 @@
+version: "2.0"
+
+# ============================================================
+# Domain Resources — Swagger LLM 친화성 평가 도구
+# ------------------------------------------------------------
+# 본 프로젝트는 서버리스(브라우저 메모리·sessionStorage 전용).
+# 따라서 "도메인 리소스"는 실제 DB 엔티티가 아니라 클라이언트
+# 사이드 데이터 모델 + 외부 LLM API 호출 단위를 의미한다.
+#
+# 화면(screens/*.yaml)의 data_requirements가 가리키는 대상이며,
+# 04-data-model.md의 Zod 스키마가 구현 단계의 정답이 된다.
+# ============================================================
+
+resources:
+
+  # ----------------------------------------------------------
+  # 1. swagger_spec — 입력된 OpenAPI 3.1 문서 자체
+  # ----------------------------------------------------------
+  - id: swagger_spec
+    description: 사용자가 업로드한 OpenAPI 3.1 스펙 (외부 Generator 산출물)
+    persistence: in-memory only (Zustand store)
+    fields:
+      - { name: rawText,        type: string,    required: true,  note: 원본 YAML/JSON }
+      - { name: format,         type: enum,      values: [yaml, json] }
+      - { name: parsed,         type: object,    note: "@scalar/openapi-parser 결과" }
+      - { name: title,          type: string }
+      - { name: version,        type: string }
+      - { name: openapiVersion, type: string,    note: 3.1.x 만 허용 }
+      - { name: endpointCount,  type: number }
+      - { name: parameterCount, type: number }
+      - { name: endpoints,      type: list,      itemRef: endpoint_descriptor }
+      - { name: parsedAt,       type: timestamp }
+      - { name: validationError, type: string,   nullable: true }
+
+  - id: endpoint_descriptor
+    description: 단일 endpoint 메타 (path + method 단위)
+    fields:
+      - { name: id,             type: string,    note: "{method} {path}" }
+      - { name: path,           type: string }
+      - { name: method,         type: enum,      values: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS] }
+      - { name: operationId,    type: string,    nullable: true }
+      - { name: summary,        type: string,    nullable: true }
+      - { name: description,    type: string,    nullable: true }
+      - { name: tags,           type: list,      itemType: string }
+      - { name: parameters,     type: list,      itemRef: parameter_descriptor }
+      - { name: requestBodySchema, type: object, nullable: true }
+      - { name: responseSchemas,type: object,    note: "status code → schema" }
+      - { name: xQuestion,      type: string,    nullable: true,  note: x-question 자연어 의도 }
+      - { name: xQuestionSource,type: enum,      values: [generator, autofilled, user_edited] }
+
+  - id: parameter_descriptor
+    description: endpoint 파라미터 (query/path/header/body 통합)
+    fields:
+      - { name: name,           type: string }
+      - { name: in,             type: enum,      values: [query, path, header, cookie, body] }
+      - { name: required,       type: boolean }
+      - { name: type,           type: string,    nullable: true }
+      - { name: format,         type: string,    nullable: true }
+      - { name: enum,           type: list,      itemType: any, nullable: true }
+      - { name: pattern,        type: string,    nullable: true }
+      - { name: example,        type: any,       nullable: true }
+      - { name: description,    type: string,    nullable: true }
+      - { name: schemaRef,      type: string,    nullable: true,  note: $ref 경로 }
+
+  # ----------------------------------------------------------
+  # 2. x_question_set — endpoint별 x-question 모음
+  # ----------------------------------------------------------
+  - id: x_question_set
+    description: 입력 스펙의 x-question 커버리지 + 자동 보충 후보
+    fields:
+      - { name: total,            type: number }
+      - { name: filled,           type: number }
+      - { name: missing,          type: number }
+      - { name: coveragePercent,  type: number,  note: 0-100 }
+      - { name: missingEndpoints, type: list,    itemType: string,  note: endpoint id }
+      - { name: autofillCandidates, type: list,  itemRef: autofill_candidate }
+      - { name: approvalState,    type: enum,    values: [idle, generating, awaiting_review, approved, rejected] }
+
+  - id: autofill_candidate
+    description: 내부 LLM이 생성한 x-question 후보 (사용자 검수 대상)
+    fields:
+      - { name: endpointId,    type: string }
+      - { name: suggested,     type: string }
+      - { name: edited,        type: string,    nullable: true }
+      - { name: confidence,    type: number,    note: 0-1 (Generator-LLM 자체 추정) }
+      - { name: status,        type: enum,      values: [pending, kept, edited, removed] }
+
+  # ----------------------------------------------------------
+  # 3. evaluation_config — 평가 실행 설정
+  # ----------------------------------------------------------
+  - id: evaluation_config
+    description: 사용자가 Section 2에서 입력한 평가 파라미터
+    persistence: sessionStorage (key는 절대 디스크에 안 남음)
+    fields:
+      - { name: gatewayEndpoint, type: string,   required: true,  validation: "https URL only" }
+      - { name: apiKey,          type: string,   required: true,  sensitive: true,  storage: sessionStorage }
+      - { name: models,          type: list,     itemType: string,  minItems: 1, maxItems: 5 }
+      - { name: repetitions,     type: enum,     values: [1, 3, 5], default: 1 }
+      - { name: temperature,     type: number,   default: 0.1, range: [0, 2] }
+      - { name: maxTokens,       type: number,   default: 200 }
+      - { name: timeoutSeconds,  type: number,   default: 30 }
+      - { name: concurrency,     type: enum,     values: [1, 3, 5], default: 3 }
+      - { name: endpointFilter,  type: object,   nullable: true,  note: tag/path 화이트리스트(선택) }
+      - { name: gatewayReachable,type: boolean,  nullable: true,  note: Verify 결과 }
+
+  - id: cost_estimate
+    description: 실행 전 사전 경고용 추정치 (config 변경 시 재계산)
+    fields:
+      - { name: totalCalls,           type: number,  formula: "endpoints × models × repetitions" }
+      - { name: estimatedTokens,      type: number,  note: 호출당 ~300 가정 }
+      - { name: estimatedCostUSD,     type: number,  note: 모델별 단가 합산 }
+      - { name: estimatedDurationSec, type: number,  formula: "totalCalls / concurrency × 평균지연" }
+      - { name: hasWarning,           type: boolean, note: totalCalls > 100 또는 duration > 600 }
+
+  # ----------------------------------------------------------
+  # 4. evaluation_run — 평가 진행 상태 (실시간)
+  # ----------------------------------------------------------
+  - id: evaluation_run
+    description: 실행 중인 평가의 진행 상태 — Section 3가 구독
+    persistence: in-memory + sessionStorage 복원 가능
+    fields:
+      - { name: runId,            type: string,    note: uuid }
+      - { name: state,            type: enum,      values: [idle, running, paused, done, cancelled, failed] }
+      - { name: startedAt,        type: timestamp, nullable: true }
+      - { name: endedAt,          type: timestamp, nullable: true }
+      - { name: completed,        type: number }
+      - { name: total,            type: number }
+      - { name: progressPercent,  type: number }
+      - { name: completedPerModel,type: map,       valueType: number }
+      - { name: totalPerModel,    type: map,       valueType: number }
+      - { name: currentTask,      type: ref,       refType: model_call_task, nullable: true }
+      - { name: failures,         type: list,      itemRef: model_call_failure }
+      - { name: estimatedRemainingSec, type: number, nullable: true }
+
+  - id: model_call_task
+    description: 진행 중인 단일 호출 단위 표시용 (UI 미니 카드)
+    fields:
+      - { name: taskId,        type: string }
+      - { name: endpointId,    type: string }
+      - { name: model,         type: string }
+      - { name: repetitionIndex, type: number, note: "0-based" }
+      - { name: elapsedSeconds, type: number }
+
+  - id: model_call_failure
+    description: 실패 호출 정보 + 재시도 액션
+    fields:
+      - { name: taskId,        type: string }
+      - { name: endpointId,    type: string }
+      - { name: model,         type: string }
+      - { name: errorType,     type: enum,    values: [timeout, network, http_error, parse_error, refusal, unknown] }
+      - { name: errorMessage,  type: string }
+      - { name: retries,       type: number, default: 0 }
+
+  # ----------------------------------------------------------
+  # 5. model_call — 개별 LLM 호출 결과 (Section 4 드릴다운 데이터)
+  # ----------------------------------------------------------
+  - id: model_call
+    description: 한 개의 (endpoint × model × repetition) 호출 단위
+    fields:
+      - { name: id,            type: string }
+      - { name: endpointId,    type: string }
+      - { name: model,         type: string }
+      - { name: repetitionIndex, type: number }
+      - { name: prompt,        type: object,  note: tools(=functions) + user message }
+      - { name: rawResponse,   type: object,  note: OpenAI-compatible chat completion JSON 그대로 }
+      - { name: parsed,        type: ref,     refType: parsed_function_call, nullable: true }
+      - { name: latencyMs,     type: number }
+      - { name: tokenUsage,    type: object,  note: prompt/completion/total }
+      - { name: status,        type: enum,    values: [success, refusal, schema_error, timeout, network_error] }
+      - { name: timestamp,     type: timestamp }
+
+  - id: parsed_function_call
+    description: rawResponse에서 추출한 도구 호출
+    fields:
+      - { name: chosenEndpointId, type: string,  nullable: true,  note: LLM이 선택한 endpoint }
+      - { name: arguments,        type: object,  note: LLM이 채운 인자 객체 }
+      - { name: missingRequired,  type: list,    itemType: string }
+      - { name: typeViolations,   type: list,    itemRef: type_violation }
+      - { name: matchedExpected,  type: boolean, note: chosenEndpointId == endpointId }
+
+  - id: type_violation
+    fields:
+      - { name: paramName,    type: string }
+      - { name: expectedType, type: string }
+      - { name: actualValue,  type: any }
+      - { name: violationKind,type: enum, values: [type_mismatch, enum_violation, format_violation, pattern_violation] }
+
+  # ----------------------------------------------------------
+  # 6. evaluation_result — 최종 결과 (Section 4 데이터 소스)
+  # ----------------------------------------------------------
+  - id: evaluation_result
+    description: 6축 점수 매트릭스 + endpoint별 점수 + raw call 인덱스
+    persistence: in-memory (Zustand). 익스포트 시 JSON으로 다운로드.
+    fields:
+      - { name: runId,           type: string }
+      - { name: completedAt,     type: timestamp }
+      - { name: models,          type: list,    itemType: string }
+      - { name: byModel,         type: map,     keyType: string, valueRef: model_score_summary }
+      - { name: byEndpoint,      type: list,    itemRef: endpoint_score_row }
+      - { name: callIndex,       type: map,     keyType: string, valueRef: model_call,
+          note: "endpoint:model:rep → model_call 인덱스" }
+      - { name: staticDiagnostic, type: ref,    refType: static_diagnostic_result }
+
+  - id: model_score_summary
+    description: 모델 1개당 6축 점수 + 총점 + (옵션) 표준편차
+    fields:
+      - { name: model,         type: string }
+      - { name: A1,            type: number, nullable: true,  note: Description Quality (LLM-Judge) }
+      - { name: A2,            type: number,                 note: Schema Clarity (deterministic) }
+      - { name: A3,            type: number,                 note: Endpoint Selection }
+      - { name: A4,            type: number,                 note: Required Args Coverage }
+      - { name: A5,            type: number,                 note: Argument Plausibility (Judge) }
+      - { name: A6,            type: number,                 note: Refusal/Disambiguation }
+      - { name: overall,       type: number,                 note: 가중평균 0-100 }
+      - { name: stdev,         type: object, nullable: true, note: "축별 표준편차 (rep>1일 때만)" }
+      - { name: rank,          type: enum,   values: [best, baseline, weakest, mid] }
+
+  - id: endpoint_score_row
+    description: endpoint 1개당 모델별 점수 (히트맵 행)
+    fields:
+      - { name: endpointId,    type: string }
+      - { name: xQuestion,     type: string }
+      - { name: scoresByModel, type: map,     keyType: string, valueType: object,
+          note: "model → { A1?, A2, A3, A4, A5, A6, overall }" }
+      - { name: overallAvg,    type: number,  note: 모델 평균 }
+      - { name: severity,      type: enum,    values: [critical, warning, ok, excellent],
+          mapping: "<40 / 40-60 / 60-80 / 80+" }
+      - { name: weakestAxis,   type: string,  nullable: true }
+
+  - id: static_diagnostic_result
+    description: A1·A2 정적 진단 (Section 1에서 미리 표시)
+    fields:
+      - { name: A1,                type: number, nullable: true, note: Description Quality (LLM-Judge, async) }
+      - { name: A2,                type: number, note: Schema Clarity (deterministic, instant) }
+      - { name: A2_breakdown,      type: object, fields: [typeRatio, requiredRatio, constraintRatio, exampleRatio, refRatio] }
+      - { name: A1_breakdown,      type: object, nullable: true, note: Judge 코멘트 }
+
+# ============================================================
+# Coverage matrix (Phase 4 검증 입력)
+# ============================================================
+# 화면별 data_requirements가 위 리소스들을 어떻게 참조하는지는
+# 각 specs/screens/*.yaml 참조. Phase 4에서 자동 검증됨.

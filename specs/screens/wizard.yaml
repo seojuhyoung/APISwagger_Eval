@@ -1,0 +1,109 @@
+version: "2.0"
+
+screen:
+  name: Swagger LLM 평가 마법사
+  id: wizard
+  route: /
+  layout: single-column
+  description: 4개 섹션을 수직으로 합성하는 컨테이너 + sticky 헤더
+
+state:
+  store: zustand
+  scope: wizard
+  fields:
+    - { name: currentSection, type: number, default: 0, note: "0-3" }
+    - { name: isEvaluating, type: boolean, default: false }
+    - { name: canProceedToConfig, type: boolean, default: false }
+    - { name: canProceedToRun, type: boolean, default: false }
+
+data_requirements:
+  - resource: swagger_spec
+    needs: [title, version, endpointCount, parameterCount, parsed, validationError]
+  - resource: x_question_set
+    needs: [coveragePercent, approvalState]
+  - resource: evaluation_config
+    needs: [gatewayEndpoint, apiKey, models, repetitions]
+  - resource: evaluation_run
+    needs: [state, progressPercent, completed, total]
+  - resource: evaluation_result
+    needs: [models, byModel]
+
+components:
+  - id: sticky_header
+    type: header
+    position: sticky-top
+    function: 고정 헤더 — 로고 + 제목 + 도움말
+    props:
+      - { name: title, type: string }
+      - { name: currentSection, type: number }
+      - { name: onHelpClick, type: () => void }
+    states:
+      - scrolled: true/false (박스 섀도우 토글)
+
+  - id: section_1_intake
+    type: section
+    position: main
+    function: 스펙 파일 업로드 + 파싱 + x-질문 검수
+    children: [section 1 컴포넌트들]
+
+  - id: section_2_config
+    type: section
+    position: main
+    function: LLM 게이트웨이 + 모델 선택 + 반복 설정 + 비용 추정
+    children: [section 2 컴포넌트들]
+
+  - id: section_3_run
+    type: section
+    position: main
+    function: 평가 실행 + 진행 상태 모니터링
+    visibility: isEvaluating = true일 때만 표시
+    children: [section 3 컴포넌트들]
+
+  - id: section_4_result
+    type: section
+    position: main
+    function: 6축 스코어 + 레이더 차트 + 엔드포인트 히트맵 + 익스포트
+    visibility: evaluation_run.state = done일 때만 표시
+    children: [section 4 컴포넌트들]
+
+interactions:
+  - trigger: spec parsed & x-questions approved
+    action: set canProceedToConfig = true
+  - trigger: all config fields filled & gatewayReachable = true
+    action: set canProceedToRun = true
+  - trigger: RunButton clicked
+    action: start evaluation_run, set isEvaluating = true
+  - trigger: evaluation_run.state = done
+    action: set isEvaluating = false, show section 4
+
+navigation:
+  enters_from: ["]
+  exits_to: []
+  flow: linear
+  sections: [intake, config, run, result]
+  guards:
+    - "intake → config": x_question_set.approvalState == approved
+    - "config → run": evaluation_config validated && gatewayReachable
+    - "run → result": evaluation_run.state == done
+    - "result → intake": user clicks [Edit Swagger] or [New Evaluation]
+
+tests:
+  - name: 스펙 파일 업로드 후 자동 진행
+    when: 유효한 OpenAPI 3.1 YAML 드롭
+    then: [SpecSummaryCard 자동 표시, x-q 커버리지 계산 및 표시, 커버리지 < 100% 시 XQuestionAutoFillModal 트리거]
+
+  - name: 설정 완료 후 평가 시작
+    when: config 모든 필드 채우고 [평가] 버튼 클릭
+    then: [RunButton → [취소] 상태 전환, ProgressMonitor 자동 표시, 500ms 폴링 시작]
+
+  - name: 평가 완료 후 결과 표시
+    when: 모든 task 완료 및 evaluation_run.state = done
+    then: [Section 4 자동 표시, 6축 레이더 + 히트맵 + 익스포트 버튼 활성화]
+
+  - name: 히트맵 행 클릭 시 드롤다운 열기
+    when: EndpointHeatmap의 행을 클릭
+    then: [EndpointDrilldownDrawer 슬라이드인, selectedEndpoint 상태 업데이트, 4개 탭 표시]
+
+  - name: 뒤로 가기 네비게이션
+    when: Section 4에서 [스웨거 수정] 버튼 클릭
+    then: [Section 1로 스크롤, 기존 입력값 유지, 재평가 가능]

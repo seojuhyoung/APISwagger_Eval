@@ -1,0 +1,255 @@
+version: "2.0"
+
+screen:
+  name: 엔드포인트 드릴다운 드로어
+  id: drawer_endpoint_drilldown
+  parent: wizard_result
+  layout: overlay
+  description: 히트맵 행 클릭 시 슬라이드인 — 4개 탭 (점수/LLM응답/반복/팁)
+
+state:
+  store: zustand
+  scope: drawer
+  fields:
+    - { name: isVisible, type: boolean, default: false }
+    - { name: selectedEndpointId, type: string, nullable: true }
+    - { name: activeTab, type: enum, values: [scores, llm_response, all_reps, tips], default: scores }
+    - { name: expandedAxis, type: string, nullable: true }
+
+data_requirements:
+  - resource: endpoint_score_row
+    needs: [endpointId, xQuestion, scoresByModel, overallAvg, severity]
+  - resource: model_call
+    needs: [endpointId, model, repetitionIndex, rawResponse, parsed, latencyMs]
+  - resource: parsed_function_call
+    needs: [chosenEndpointId, arguments, missingRequired, typeViolations, matchedExpected]
+  - resource: evaluation_result
+    needs: [byEndpoint, callIndex]
+
+components:
+  - id: drawer_header
+    type: section
+    position: sticky-top
+    function: 헤더 — [뒤로] {endpoint} [x]
+    props:
+      - { name: endpointId, type: string }
+      - { name: onClose, type: () => void }
+      - { name: onBack, type: () => void }
+    content:
+      - button_back: "[← 뒤로]"
+      - title: "{endpointId}" (bold)
+      - button_close: "[x]"
+    events:
+      - { name: onClose, payload: "void", action: "set isVisible = false + selectedEndpointId = null" }
+
+  - id: endpoint_subtitle
+    type: text
+    position: main
+    function: x-질문 표시
+    props:
+      - { name: xQuestion, type: string }
+    content: "x-질문: \"{xQuestion}\""
+
+  - id: tab_navigator
+    type: tabs
+    position: main
+    function: 4개 탭 (Scores/LLMResponse/AllReps/Tips)
+    props:
+      - { name: tabs, type: string[], value: ["점수", "LLM 응답", "모든 반복", "개선 팁"] }
+      - { name: activeTab, type: enum, values: [scores, llm_response, all_reps, tips] }
+    events:
+      - { name: onTabChange, payload: "string", action: "update activeTab" }
+
+  - id: scores_tab_content
+    type: section
+    position: main
+    function: A1-A6 축별 점수 + 상태 + 상세 정보
+    visibility: activeTab == scores
+    data_source:
+      resource: endpoint_score_row
+    children: [axis_score_cards]
+
+  - id: axis_score_cards
+    type: section
+    position: main
+    function: 각 축별 카드 (A1-A6)
+    props:
+      - { name: axes, type: string[], value: ["A1", "A2", "A3", "A4", "A5", "A6"] }
+    content:
+      - for_each_axis:
+          - header: "{axisName}"
+          - score: "{score}/100" (colored: red <40 | yellow 40-60 | green 60-80 | purple 80-100)
+          - status_badge: "✓ Good | ⚠️ Warning | ❌ Issue"
+          - details_section:
+              - metric_explanation: "{metric text}"
+              - judge_feedback: "{LLM feedback}" (if available)
+              - specific_issue: "{issue}" (if score < 80)
+          - action_link: "[상세]" (expandable)
+
+  - id: llm_response_tab_content
+    type: section
+    position: main
+    function: 사용자 의도 + 가용 함수 + LLM 선택 + 논증
+    visibility: activeTab == llm_response
+    data_source:
+      resource: model_call
+    children: [user_intent, available_functions, selected_function, llm_reasoning, analysis_section, suggestion_section]
+
+  - id: user_intent
+    type: text
+    position: main
+    function: 사용자 의도 (x-question) 표시
+    content: "사용자 의도: \"{xQuestion}\""
+
+  - id: available_functions
+    type: list
+    position: main
+    function: 가용 함수 목록
+    content:
+      - title: "가용 함수"
+      - for_each_function:
+          - text: "- {functionName} ({paramCount}개 파라미터)"
+
+  - id: selected_function
+    type: section
+    position: main
+    function: LLM이 선택한 함수 + 인자
+    visibility: parsed_function_call != null
+    data_source:
+      resource: parsed_function_call
+    content:
+      - title: "선택된 함수"
+      - function_name: "{chosenEndpointId}"
+      - arguments_table:
+          - header: [이름, 입력값]
+          - for_each_arg:
+              - row: [name, value]
+      - missing_required:
+          - if missingRequired.length > 0:
+              - warning: "⚠️ 필수 인자 누락: {missingRequired.join(', ')}"
+      - type_violations:
+          - if typeViolations.length > 0:
+              - for_each_violation:
+                  - warning: "⚠️ {paramName}: 예상 {expectedType}, 실제 {actualType}"
+
+  - id: llm_reasoning
+    type: text
+    position: main
+    function: LLM 추론 과정 (사용 가능 시)
+    visibility: rawResponse != null
+    content: "(LLM 원본 응답 파싱 후 표시)"
+
+  - id: analysis_section
+    type: section
+    position: main
+    function: Judge 판정 + 신뢰도
+    content:
+      - title: "분석"
+      - verdict: "판정: {verdict}"
+      - reason: "이유: {reason}"
+      - confidence: "신뢰도: {confidence}%"
+
+  - id: suggestion_section
+    type: section
+    position: main
+    function: 문제 발견 시 개선 제안
+    visibility: score < 80
+    content:
+      - title: "[문제 발견]"
+      - suggestion_text: "{improvement suggestion}"
+      - code_snippet: "(before/after 예시, 필요 시)"
+
+  - id: all_reps_tab_content
+    type: section
+    position: main
+    function: 모든 반복 테이블 + 통계 (rep > 1일 때만)
+    visibility: "activeTab == all_reps && repetitions > 1"
+    data_source:
+      resource: evaluation_result
+    props:
+      - { name: repetitions, type: number }
+    content:
+      - title: "모든 반복"
+      - table:
+          - columns: [반복, A3, A4, A5, A6, 비고]
+          - for_each_rep:
+              - row: [rep_index, score_A3, score_A4, score_A5, score_A6, notes]
+      - stats:
+          - text: "평균: {mean}"
+          - text: "표준편차: {stdev}"
+          - text: "최소/최대: {min}/{max}"
+      - consistency_note: "일관성 체크: 점수가 안정적인가?"
+
+  - id: tips_tab_content
+    type: section
+    position: main
+    function: 개선 제안 목록 + 유사 고점수 엔드포인트
+    visibility: activeTab == tips
+    content:
+      - title: "개선 팁"
+      - tips_list:
+          - for_each_tip:
+              - text: "{actionable suggestion}"
+              - text: "예: {code or description}"
+      - related_endpoints:
+          - title: "참고: 유사 높은 점수 엔드포인트"
+          - for_each_similar:
+              - link: "{endpointName} (점수 {score})" (clickable → re-open drawer)
+
+  - id: drawer_footer
+    type: section
+    position: footer
+    function: 메타 정보 (타임스탬프 등)
+    content:
+      - text: "평가 시간: {timestamp}"
+      - text: "소요 시간: {latencyMs}ms"
+
+interactions:
+  - trigger: EndpointHeatmap 행 클릭
+    action: "set selectedEndpointId + showDrawer() + fetch model_call data"
+    target: drawer_endpoint_drilldown
+  - trigger: tab clicked (llm_response)
+    action: "fetch model_call rawResponse + parse"
+    target: drawer content
+  - trigger: tab clicked (all_reps)
+    action: "aggregate all reps data + compute stdev"
+    target: drawer content
+  - trigger: related endpoint link clicked
+    action: "update selectedEndpointId + reload drawer with new endpoint"
+    target: drawer_endpoint_drilldown
+  - trigger: [상세] link clicked
+    action: "expand expandedAxis section"
+    target: axis_score_cards
+
+navigation:
+  triggered_by: [wizard_result]
+  drawer_type: slide-in from right
+  width: 50vw (desktop) | full (mobile)
+  animation: slide-in
+  backdrop: semi-transparent
+  z_index: higher than heatmap
+
+tests:
+  - name: 히트맵 행 클릭 시 드로어 열기
+    when: "EndpointHeatmap 행 클릭"
+    then: ["드로어 슬라이드인", "선택된 endpoint 데이터 로드", "첫 탭 (점수) 표시"]
+
+  - name: 점수 탭에서 축별 상세 정보
+    when: "Scores 탭 활성화"
+    then: ["A1-A6 카드 표시", "각 축별 점수 + 상태 배지", "[상세] 링크로 확장 가능"]
+
+  - name: LLM 응답 탭 데이터 로드
+    when: "LLM Response 탭 클릭"
+    then: ["사용자 의도 표시", "선택된 함수 + 인자 표시", "필수 누락/타입 위반 경고"]
+
+  - name: 모든 반복 탭 (rep > 1)
+    when: "All Repetitions 탭 클릭 && 반복 > 1"
+    then: ["반복별 점수 테이블 표시", "평균/표준편차 계산 및 표시"]
+
+  - name: 개선 팁 탭
+    when: "Tips 탭 클릭"
+    then: ["개선 제안 목록 표시", "유사 높은 점수 엔드포인트 링크"]
+
+  - name: 모바일 반응형
+    when: "모바일 화면 (< 640px)"
+    then: ["드로어 전체 높이", "탭 스크롤 가능"]
