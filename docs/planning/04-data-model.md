@@ -135,6 +135,21 @@ export const OpenAPI3_1SpecSchema = z.object({
 
 export type OpenAPI3_1Spec = z.infer<typeof OpenAPI3_1SpecSchema>;
 
+// 4-stage static diagnosis breakdown
+export interface StageBreakdown {
+  stage1_relevance: number; // 0-100: tags/summary/description/operationId
+  stage2_callability: number; // 0-100: servers/security/method
+  stage3_value_filling: number; // 0-100: parameters/requestBody/required/enum
+  stage4_interpretation: number; // 0-100: responses/content/headers/examples
+}
+
+export const STAGE_LABELS = {
+  stage1_relevance: '1단계: 관련성 (Relevance)',
+  stage2_callability: '2단계: 호출 가능성 (Callability)',
+  stage3_value_filling: '3단계: 값 채우기 (Value Filling)',
+  stage4_interpretation: '4단계: 결과 해석 (Interpretation)',
+};
+
 // Helper types for internal use
 export interface ExtractedEndpoint {
   path: string;
@@ -159,8 +174,27 @@ export interface OpenAPI3_1Response extends z.infer<typeof OpenAPI3_1ResponseSch
 ```typescript
 // lib/schemas/config.ts
 
+export enum Provider {
+  OPENAI_COMPATIBLE = 'openai_compatible',
+  GEMINI = 'gemini',
+}
+
+export const PROVIDER_PRESETS: Record<Provider, { models: string[], endpoint: string }> = {
+  [Provider.OPENAI_COMPATIBLE]: {
+    models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'claude-3-5-sonnet'],
+    endpoint: '', // User-provided
+  },
+  [Provider.GEMINI]: {
+    models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash-exp'],
+    endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+  },
+};
+
 export const EvalConfigSchema = z.object({
-  // LLM endpoint (사내 gateway)
+  // LLM provider (OpenAI-compatible or Gemini)
+  provider: z.nativeEnum(Provider).default(Provider.OPENAI_COMPATIBLE),
+  
+  // LLM endpoint
   endpoint: z.string()
     .url('Must be valid URL')
     .refine(u => u.startsWith('https://'), 'HTTPS only'),
@@ -171,7 +205,7 @@ export const EvalConfigSchema = z.object({
     .max(500, 'API Key too long'),
   
   // Model names (user input, comma-separated or array)
-  // Examples: "gpt-4", "gpt-4-turbo", "claude-3-sonnet"
+  // Examples: "gpt-4", "gpt-4-turbo", "gemini-2.5-flash"
   models: z.array(z.string().min(1))
     .min(1, 'At least 1 model required')
     .max(5, 'Max 5 models per evaluation'),

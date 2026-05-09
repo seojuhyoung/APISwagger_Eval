@@ -1,6 +1,5 @@
 /**
- * 결과 화면을 PNG로 내보낸다. html2canvas는 선택 의존성으로 동적 로드.
- * 미설치 환경에서는 친화적 안내만 보여준다.
+ * 결과 화면을 PNG로 내보낸다. html2canvas는 초기 번들 부담을 줄이기 위해 동적 로드한다.
  */
 type Html2CanvasModule = {
   default: (el: HTMLElement) => Promise<HTMLCanvasElement>;
@@ -12,7 +11,6 @@ export async function exportNodeAsPNG(
 ): Promise<void> {
   let mod: Html2CanvasModule | null = null;
   try {
-    // @ts-expect-error optional dep at runtime
     mod = (await import("html2canvas")) as Html2CanvasModule;
   } catch {
     mod = null;

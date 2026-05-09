@@ -23,6 +23,9 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { EndpointDrilldownDrawer } from "@/components/wizard/EndpointDrilldownDrawer";
+import { StaticDiagnosticPreview } from "@/components/wizard/StaticDiagnosticPreview";
+import { CallLogPanel } from "@/components/wizard/CallLogPanel";
+import { FinalRecommendation } from "@/components/wizard/FinalRecommendation";
 import {
   AXIS_LABELS,
   SEVERITY_COLOR,
@@ -138,10 +141,20 @@ interface RadarChart6AxisProps {
   result: EvaluationResult;
 }
 
+// 6축 한국어 풀이 (영문 약어 옆에 괄호로 표시)
+const AXIS_KR: Record<AxisId, string> = {
+  A1: "설명 품질",
+  A2: "스키마 명확성",
+  A3: "엔드포인트 선택",
+  A4: "필수 인자 충족",
+  A5: "인자 합리성",
+  A6: "거부·구분",
+};
+
 function RadarChart6Axis({ result }: RadarChart6AxisProps) {
   const data = AXES.map((axis) => {
     const entry: Record<string, string | number> = {
-      axis: AXIS_LABELS[axis].abbr,
+      axis: `${AXIS_LABELS[axis].abbr} (${AXIS_KR[axis]})`,
     };
     for (const model of result.models) {
       const s = result.byModel[model];
@@ -452,6 +465,9 @@ export function ResultSection() {
           </p>
         </div>
 
+        {/* 정적 진단 + 4단계 흐름 (평가 후 A1까지 채워진 상태로 표시) */}
+        <StaticDiagnosticPreview />
+
         {/* 상단: 모델 카드 */}
         <ScoreSummaryHeader result={result} />
 
@@ -493,6 +509,12 @@ export function ResultSection() {
             />
           </CardContent>
         </Card>
+
+        {/* API 호출 로그 — 모든 LLM 호출 summary + 펼침 디테일 */}
+        <CallLogPanel result={result} />
+
+        {/* 최종 description — LLM이 작성한 spec 개선 가이드 */}
+        <FinalRecommendation />
       </div>
 
       {/* 드릴다운 드로어 */}

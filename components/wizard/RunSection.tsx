@@ -182,9 +182,11 @@ function CurrentTask({ task, repetitions }: CurrentTaskProps) {
 // ── FailuresPanel ─────────────────────────────────────────────────────
 interface FailuresPanelProps {
   failures: ModelCallFailure[];
+  onRetry: () => void;
+  onSkip: () => void;
 }
 
-function FailuresPanel({ failures }: FailuresPanelProps) {
+function FailuresPanel({ failures, onRetry, onSkip }: FailuresPanelProps) {
   if (failures.length === 0) return null;
 
   return (
@@ -205,11 +207,11 @@ function FailuresPanel({ failures }: FailuresPanelProps) {
         ))}
       </ul>
       <div className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={() => void 0} aria-label="실패 재시도">
-          재시도
+        <Button size="sm" variant="outline" onClick={onRetry} aria-label="실패 재시도">
+          재시도 (전체 다시 실행)
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => void 0} aria-label="실패 건너뛰기">
-          계속
+        <Button size="sm" variant="ghost" onClick={onSkip} aria-label="실패 건너뛰기">
+          현재 결과로 진행
         </Button>
       </div>
     </div>
@@ -222,9 +224,11 @@ export function RunSection() {
   const config = useWizardStore((s) => s.config);
   const staticDiagnostic = useWizardStore((s) => s.staticDiagnostic);
   const run = useWizardStore((s) => s.run);
+  const step = useWizardStore((s) => s.step);
   const setRun = useWizardStore((s) => s.setRun);
   const resetRun = useWizardStore((s) => s.resetRun);
   const setResult = useWizardStore((s) => s.setResult);
+  const setStaticDiagnostic = useWizardStore((s) => s.setStaticDiagnostic);
   const setStep = useWizardStore((s) => s.setStep);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -233,9 +237,17 @@ export function RunSection() {
 
   const handleProgress = useCallback(
     (patch: Partial<EvaluationRun>) => {
-      const now = performance.now();
-      if (now - lastUpdateRef.current < THROTTLE_MS) return;
-      lastUpdateRef.current = now;
+      // 마지막 갱신(완료/취소/실패) 또는 currentTask null clear은 throttle 무시 후 즉시 반영
+      const isTerminal =
+        patch.state === "done" ||
+        patch.state === "cancelled" ||
+        patch.state === "failed" ||
+        patch.progressPercent === 100;
+      if (!isTerminal) {
+        const now = performance.now();
+        if (now - lastUpdateRef.current < THROTTLE_MS) return;
+        lastUpdateRef.current = now;
+      }
       setRun(patch);
     },
     [setRun]
@@ -266,6 +278,8 @@ export function RunSection() {
         onProgress: handleProgress,
       });
       setResult(result);
+      // orchestrator가 A1을 채워서 result.staticDiagnostic에 담아줌 — store에도 반영
+      setStaticDiagnostic(result.staticDiagnostic);
       setRun({ state: "done", endedAt: Date.now() });
       setStep("result");
     } catch (err) {
@@ -275,12 +289,38 @@ export function RunSection() {
         setRun({ state: "failed" });
       }
     }
-  }, [spec, config, staticDiagnostic, resetRun, setRun, setResult, setStep, handleProgress]);
+  }, [
+    spec,
+    config,
+    staticDiagnostic,
+    resetRun,
+    setRun,
+    setResult,
+    setStaticDiagnostic,
+    setStep,
+    handleProgress,
+  ]);
 
   const handleCancel = useCallback(() => {
     abortRef.current?.abort();
     setRun({ state: "cancelled" });
   }, [setRun]);
+
+  // step="run" 진입 시 idle 상태면 자동으로 평가 시작 — ConfigSection에서 [다음: 실행] 누르면 즉시 시작
+  useEffect(() => {
+    if (
+      step === "run" &&
+      run.state === "idle" &&
+      spec &&
+      staticDiagnostic &&
+      config.gatewayEndpoint &&
+      config.apiKey &&
+      config.models.length > 0
+    ) {
+      handleStart();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, run.state]);
 
   const showMonitor = run.state !== "idle";
   const canStart = !!spec && !!staticDiagnostic && config.models.length > 0;
@@ -347,7 +387,11 @@ export function RunSection() {
               repetitions={config.repetitions}
             />
 
-            <FailuresPanel failures={run.failures} />
+            <FailuresPanel
+              failures={run.failures}
+              onRetry={handleStart}
+              onSkip={() => setStep("result")}
+            />
           </CardContent>
         </Card>
       )}

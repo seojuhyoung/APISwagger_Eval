@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useWizardStore } from "@/store/wizardStore";
 import type { SwaggerSpec, XQuestionSet } from "@/types";
 import { severityFromScore, SEVERITY_COLOR } from "@/types";
 
@@ -25,12 +26,22 @@ function coverageColor(pct: number): string {
   return "#22c55e";
 }
 
-function ScoreBar({ label, score, className }: { label: string; score: number | null; className?: string }) {
+function ScoreBar({
+  label,
+  score,
+  nullLabel = "—",
+  className,
+}: {
+  label: string;
+  score: number | null;
+  nullLabel?: string;
+  className?: string;
+}) {
   if (score === null) {
     return (
       <div className={cn("flex items-center gap-3", className)}>
         <span className="w-40 text-sm text-muted-foreground">{label}</span>
-        <span className="text-sm text-muted-foreground">계산 중...</span>
+        <span className="text-sm text-muted-foreground">{nullLabel}</span>
       </div>
     );
   }
@@ -58,6 +69,7 @@ export function SpecSummaryCard({ spec, xqs, onAutoFillClick }: SpecSummaryCardP
   const coverage = xqs?.coveragePercent ?? 0;
   const filled = xqs?.filled ?? 0;
   const total = xqs?.total ?? 0;
+  const diag = useWizardStore((s) => s.staticDiagnostic);
 
   return (
     <Card data-testid="spec-summary-card">
@@ -121,8 +133,15 @@ export function SpecSummaryCard({ spec, xqs, onAutoFillClick }: SpecSummaryCardP
         {/* Quality snapshot */}
         <div className="space-y-2 rounded-md border bg-muted/30 p-3">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">품질 스냅샷</p>
-          <ScoreBar label="Description Quality (A1)" score={null} />
-          <ScoreBar label="Schema Clarity (A2)" score={null} />
+          <ScoreBar
+            label="Description Quality (A1)"
+            score={diag?.A1 ?? null}
+            nullLabel="평가 후 산출"
+          />
+          <ScoreBar
+            label="Schema Clarity (A2)"
+            score={diag?.A2 ?? null}
+          />
         </div>
       </CardContent>
 

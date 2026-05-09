@@ -138,10 +138,68 @@ export const XQuestionSetSchema = z.object({
 export type XQuestionSet = z.infer<typeof XQuestionSetSchema>;
 
 // ============================================================
+// Provider — LLM 게이트웨이 종류 (OpenAI 호환 / Gemini)
+// ============================================================
+
+export const ProviderSchema = z.enum(["openai", "gemini", "internal"]);
+export type Provider = z.infer<typeof ProviderSchema>;
+
+export interface ProviderPreset {
+  label: string;
+  description: string;
+  defaultEndpoint: string;
+  suggestedModels: string[];
+  /** 모델 칩이 비어있을 때 화면에 보여줄 입력 안내 */
+  modelInputHint?: string;
+}
+
+export const PROVIDER_PRESETS: Record<Provider, ProviderPreset> = {
+  openai: {
+    label: "OpenAI ChatGPT API",
+    description:
+      "OpenAI 공식 API (api.openai.com). 결제 등록 + sk-... 키 필수.",
+    defaultEndpoint: "https://api.openai.com/v1/chat/completions",
+    suggestedModels: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-4.1-mini"],
+  },
+  gemini: {
+    label: "Google Gemini API",
+    description:
+      "Google AI Studio Gemini — OpenAI 호환 모드 (v1beta/openai/chat/completions). 신규 사용자는 2.5 시리즈만 사용 가능 (2.0/1.5 시리즈는 deprecated 또는 v1main 라우팅 오류).",
+    defaultEndpoint:
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    suggestedModels: [
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-pro",
+    ],
+  },
+  internal: {
+    label: "사내 LLM 게이트웨이",
+    description:
+      "사내 OpenAI 호환 endpoint (회사 게이트웨이가 라우팅). 모델 이름은 직접 입력.",
+    defaultEndpoint: "",
+    suggestedModels: [],
+    modelInputHint:
+      "사내에서 발급된 모델 ID를 직접 입력하세요 (예: company-llm-v3, internal-gpt-fastest)",
+  },
+};
+
+/** 옛 enum 값(openai_compatible)을 internal로 마이그레이션 */
+export function migrateProvider(raw: unknown): Provider {
+  if (raw === "openai" || raw === "gemini" || raw === "internal") return raw;
+  if (raw === "openai_compatible") return "internal";
+  return "internal";
+}
+
+// ============================================================
 // Evaluation config
 // ============================================================
 
+export const ToolChoiceSchema = z.enum(["auto", "required"]);
+export type ToolChoice = z.infer<typeof ToolChoiceSchema>;
+
 export const EvaluationConfigSchema = z.object({
+  provider: ProviderSchema.default("internal").optional(),
   gatewayEndpoint: z
     .string()
     .url()
@@ -153,6 +211,7 @@ export const EvaluationConfigSchema = z.object({
   maxTokens: z.number().int().positive().default(200),
   timeoutSeconds: z.number().int().positive().default(30),
   concurrency: z.union([z.literal(1), z.literal(3), z.literal(5)]).default(3),
+  toolChoice: ToolChoiceSchema.default("required").optional(),
   endpointFilter: z
     .object({
       tags: z.array(z.string()).default([]),
@@ -312,8 +371,53 @@ export const StaticDiagnosticResultSchema = z.object({
       judgeComment: z.string().optional(),
     })
     .nullable(),
+  /** 4단계 흐름 점수 (옵션) — AI가 OpenAPI를 읽는 4-stage 패턴 */
+  stages: z
+    .object({
+      stage1: z.number(), // 관련성: tags/summary/description/operationId
+      stage2: z.number(), // 호출 가능성: servers/security/method
+      stage3: z.number(), // 값 채우기: parameters/requestBody/required/enum/format/example
+      stage4: z.number(), // 결과 해석: responses/content/headers/links/examples
+      breakdown: z.object({
+        stage1: z.object({
+          tagsRatio: z.number(),
+          summaryRatio: z.number(),
+          descriptionRatio: z.number(),
+          operationIdRatio: z.number(),
+        }),
+        stage2: z.object({
+          serversDefined: z.boolean(),
+          securitySchemesDefined: z.boolean(),
+          securityAppliedRatio: z.number(),
+          methodExplicitRatio: z.number(),
+        }),
+        stage3: z.object({
+          paramsDescribedRatio: z.number(),
+          requestBodySchemaRatio: z.number(),
+          requiredMarkedRatio: z.number(),
+          constraintRatio: z.number(),
+          exampleRatio: z.number(),
+        }),
+        stage4: z.object({
+          responses2xxDefinedRatio: z.number(),
+          responseSchemaRatio: z.number(),
+          responseExampleRatio: z.number(),
+          headersOrLinksRatio: z.number(),
+        }),
+      }),
+      weakestStage: z.enum(["stage1", "stage2", "stage3", "stage4"]),
+    })
+    .optional(),
 });
 export type StaticDiagnosticResult = z.infer<typeof StaticDiagnosticResultSchema>;
+
+export const STAGE_LABELS = {
+  stage1: { full: "1차 관련성", abbr: "관련성", focus: "tags / summary / description / operationId / paths" },
+  stage2: { full: "2차 호출 가능성", abbr: "호출가능성", focus: "servers / security / securitySchemes / method" },
+  stage3: { full: "3차 값 채우기", abbr: "값채우기", focus: "parameters / requestBody / required / enum / format / example" },
+  stage4: { full: "4차 결과 해석", abbr: "결과해석", focus: "responses / content / headers / links / examples" },
+} as const;
+export type StageId = keyof typeof STAGE_LABELS;
 
 export const EvaluationResultSchema = z.object({
   runId: z.string(),

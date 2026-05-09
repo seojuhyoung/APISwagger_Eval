@@ -11,9 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SpecSummaryCard } from "./SpecSummaryCard";
-import { StaticDiagnosticPreview } from "./StaticDiagnosticPreview";
+import { SpecPreview } from "./SpecPreview";
 import { XQuestionAutoFillModal } from "./XQuestionAutoFillModal";
-import type { SwaggerSpec, XQuestionSet } from "@/types";
+import { SampleViewerModal } from "./SampleViewerModal";
+import type { StaticDiagnosticResult, SwaggerSpec, XQuestionSet } from "@/types";
 
 // Wrapper around backend parser. backend signature: parseSwagger(rawText) -> { ok, spec, xq } | { ok: false, error }
 async function parseSwagger(
@@ -26,11 +27,33 @@ async function parseSwagger(
   return { spec: r.spec, xqs: r.xq };
 }
 
+// 정적 진단 (A2 + 4단계) — LLM 호출 없는 즉시 점수
+async function computeStaticDiagnostic(
+  spec: SwaggerSpec
+): Promise<StaticDiagnosticResult> {
+  const [{ computeStaticA2 }, { computeStages }] = await Promise.all([
+    import("@/lib/eval/staticA2"),
+    import("@/lib/eval/staticStages"),
+  ]);
+  const a2 = computeStaticA2(spec.endpoints, spec);
+  const stages = computeStages(spec);
+  return {
+    A1: null, // LLM-Judge는 동적 평가 단계에서 채워짐
+    A2: a2.score,
+    A2_breakdown: a2.breakdown,
+    A1_breakdown: null,
+    stages,
+  };
+}
+
+const SAMPLE_PATH = "/samples/meeting-room-rich.json";
+
 type DropState = "idle" | "hovering" | "parsing" | "success" | "error";
 
 export function IntakeSection() {
   const setSpec = useWizardStore((s) => s.setSpec);
   const setXQuestionSet = useWizardStore((s) => s.setXQuestionSet);
+  const setStaticDiagnostic = useWizardStore((s) => s.setStaticDiagnostic);
   const setStep = useWizardStore((s) => s.setStep);
   const spec = useWizardStore((s) => s.spec);
   const xqs = useWizardStore((s) => s.xQuestionSet);
@@ -42,6 +65,7 @@ export function IntakeSection() {
   const [parseError, setParseError] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [showSampleViewer, setShowSampleViewer] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -64,6 +88,8 @@ export function IntakeSection() {
       const { spec: parsedSpec, xqs: parsedXqs } = await parseSwagger(text, file.name);
       setSpec(parsedSpec);
       setXQuestionSet(parsedXqs);
+      setStaticDiagnostic(await computeStaticDiagnostic(parsedSpec));
+      setStep("config");
       setLoadedFilename(file.name);
       setDropState("success");
       if (parsedXqs.coveragePercent < 100) {
@@ -94,6 +120,33 @@ export function IntakeSection() {
     e.target.value = "";
   };
 
+  const handleApplySample = useCallback(
+    async (text: string) => {
+      setIsParsing(true);
+      setParseError(null);
+      setShowSampleViewer(false);
+      try {
+        setPasteContent(text);
+        const { spec: parsedSpec, xqs: parsedXqs } = await parseSwagger(
+          text,
+          "meeting-room-rich.json"
+        );
+        setSpec(parsedSpec);
+        setXQuestionSet(parsedXqs);
+        setStaticDiagnostic(await computeStaticDiagnostic(parsedSpec));
+        setStep("config");
+        setLoadedFilename("meeting-room-rich.json (샘플)");
+        setDropState("success");
+        if (parsedXqs.coveragePercent < 100) setShowModal(true);
+      } catch (err) {
+        setParseError(err instanceof Error ? err.message : "샘플 적용 실패");
+      } finally {
+        setIsParsing(false);
+      }
+    },
+    [setSpec, setXQuestionSet, setStaticDiagnostic]
+  );
+
   const handleParse = async () => {
     if (!pasteContent.trim()) {
       setParseError("내용을 입력하세요");
@@ -105,6 +158,8 @@ export function IntakeSection() {
       const { spec: parsedSpec, xqs: parsedXqs } = await parseSwagger(pasteContent);
       setSpec(parsedSpec);
       setXQuestionSet(parsedXqs);
+      setStaticDiagnostic(await computeStaticDiagnostic(parsedSpec));
+      setStep("config");
       setDropState("success");
       if (parsedXqs.coveragePercent < 100) {
         setShowModal(true);
@@ -134,12 +189,30 @@ export function IntakeSection() {
 
   return (
     <section aria-label="스펙 인테이크" className="space-y-6">
-      <div>
-        <h2 className="text-xl font-semibold">1. 스펙 인테이크</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          OpenAPI 3.1 스웨거를 업로드하고 품질을 검토합니다
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold">1. 스펙 인테이크</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            OpenAPI 3.1 스웨거를 업로드하고 품질을 검토합니다
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setShowSampleViewer(true)}
+          disabled={isParsing}
+          aria-label="4단계 모범 샘플 미리보기"
+        >
+          {isParsing ? "적용 중..." : "샘플 보기"}
+        </Button>
       </div>
+
+      <SampleViewerModal
+        open={showSampleViewer}
+        onOpenChange={setShowSampleViewer}
+        samplePath={SAMPLE_PATH}
+        onApply={handleApplySample}
+      />
 
       <Tabs defaultValue="drop" className="w-full">
         <TabsList>
@@ -255,8 +328,8 @@ export function IntakeSection() {
         />
       )}
 
-      {/* StaticDiagnosticPreview */}
-      {spec && <StaticDiagnosticPreview />}
+      {/* Swagger UI 스타일 endpoint 미리보기 */}
+      {spec && <SpecPreview />}
 
       {/* x-question coverage warning */}
       {xqs && xqs.coveragePercent < 100 && xqs.approvalState !== "approved" && (

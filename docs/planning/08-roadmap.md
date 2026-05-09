@@ -65,18 +65,22 @@ Post-launch (early Jul): v1.0 release
 └─ Feedback collection
 ```
 
-### 2.3 Deliverables
+### 2.3 Deliverables (v1.0 완료)
 
 #### 코드
 
 - [x] `src/` 전체 구조 (components, lib, store, types)
-- [x] `app/page.tsx` (One-page Wizard)
-- [x] `app/api/llm-proxy/route.ts` (stateless)
-- [x] All shadcn/ui components
+- [x] `app/page.tsx` (One-page Wizard with AppBar + Sidebar)
+- [x] `app/api/llm-proxy/route.ts` (stateless, auto-retry)
+- [x] All shadcn/ui components (Material 3 themed)
 - [x] Zustand store + sessionStorage persist
-- [x] All Zod schemas
-- [x] Score computation algorithms
+- [x] lib/runtimeConfig.ts (env/json/ui merge)
+- [x] All Zod schemas (+ Provider, StageBreakdown)
+- [x] 4단계 정적 진단 (staticStages.ts)
+- [x] Score computation algorithms (A1-A6)
 - [x] Export functions (PNG/JSON/Markdown)
+- [x] SpecPreview + SampleViewerModal 컴포넌트
+- [x] Gemini API 프로바이더 지원
 
 #### 문서
 
@@ -105,21 +109,23 @@ Post-launch (early Jul): v1.0 release
 
 ---
 
-## 3. v1.1 (Refinement) — 2026년 3분기 (7월~8월, 4주)
+## 3. v1.1 (Refinement & Follow-up) — 2026년 3분기 (7월~8월, 4주)
 
 ### 3.1 목표
 
-UX 폴리시 및 성능 최적화. Session 내 비교 기능 추가.
+UX 폴리시, 성능 최적화, 2026-05-09 후속 개선 반영. Session 내 비교 기능 추가.
 
-### 3.2 Features
+### 3.2 Features (Follow-up 2026-05-09 포함)
 
-| Feature | Scope | Benefit |
-|---------|-------|---------|
-| **Session Comparison** | Same browser, 같은 session 내 이전 결과와 현재 비교 | Gen-Dev의 "Generator 개선 효과 측정" 근본 욕구 충족 |
-| **Export improve** | Markdown 리포트 품질 향상, 회의 자료로 직접 사용 가능 | API-Designer의 회의 준비 시간 50% 단축 |
-| **Performance** | Monaco lazy load, chart virtualization, bundle split | FCP < 800ms, LCP < 2s |
-| **Dark mode** | Tailwind dark: 구현 | Visual polish |
-| **Accessibility** | WCAG 2.1 AA 준수 | 접근성 개선 |
+| Feature | Scope | Benefit | 출처 |
+|---------|-------|---------|------|
+| **4단계 진단** | staticStages.ts 완성, UI 가중치 조정 | AI 읽는 흐름 가시화 | flow.txt § 8.3 |
+| **다크모드** | Material 3 dark tokens | Visual polish | flow.txt § 8.8 |
+| **Session Comparison** | Same browser, 이전 결과와 현재 비교 | Generator 개선 효과 측정 | v1.0 |
+| **Export improve** | Markdown 리포트 품질 향상 | API-Designer 회의 준비 단축 | v1.0 |
+| **Performance** | Monaco lazy load, chart virtualization, bundle split | FCP < 800ms, LCP < 2s | v1.0 |
+| **Accessibility** | WCAG 2.1 AA 준수 | 접근성 개선 | v1.0 |
+| **모바일 반응형** | <768px layout adjustment | Mobile UX (Optional) | ADR-002 I |
 
 ### 3.3 타임라인
 

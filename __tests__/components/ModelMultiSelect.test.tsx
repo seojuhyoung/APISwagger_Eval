@@ -36,24 +36,24 @@ describe("ModelMultiSelect (inside ConfigSection)", () => {
 
   it("renders preset model chips", () => {
     render(<ConfigSection />);
-    expect(screen.getByText("gpt-4")).toBeInTheDocument();
+    expect(screen.getByText("gpt-4o")).toBeInTheDocument();
+    expect(screen.getByText("gpt-4o-mini")).toBeInTheDocument();
+    expect(screen.getByText("claude-3-5-sonnet")).toBeInTheDocument();
     expect(screen.getByText("gpt-4-turbo")).toBeInTheDocument();
-    expect(screen.getByText("claude-3-sonnet")).toBeInTheDocument();
-    expect(screen.getByText("claude-3-opus")).toBeInTheDocument();
   });
 
   it("selects a model on click", () => {
     render(<ConfigSection />);
-    const btn = screen.getByRole("button", { name: "gpt-4" });
+    const btn = screen.getByRole("button", { name: "gpt-4o" });
     expect(btn).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(btn);
     expect(btn).toHaveAttribute("aria-pressed", "true");
   });
 
   it("deselects an already-selected model", () => {
-    useWizardStore.setState({ config: { ...useWizardStore.getState().config, models: ["gpt-4"] } });
+    useWizardStore.setState({ config: { ...useWizardStore.getState().config, models: ["gpt-4o"] } });
     render(<ConfigSection />);
-    const btn = screen.getByRole("button", { name: "gpt-4" });
+    const btn = screen.getByRole("button", { name: "gpt-4o" });
     expect(btn).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(btn);
     expect(btn).toHaveAttribute("aria-pressed", "false");
@@ -63,11 +63,10 @@ describe("ModelMultiSelect (inside ConfigSection)", () => {
     useWizardStore.setState({
       config: {
         ...useWizardStore.getState().config,
-        models: ["gpt-4", "gpt-4-turbo", "claude-3-sonnet", "claude-3-opus", "x-model-5"],
+        models: ["gpt-4o", "gpt-4o-mini", "claude-3-5-sonnet", "claude-3-opus", "x-model-5"],
       },
     });
     render(<ConfigSection />);
-    const btn = screen.getByRole("button", { name: "gpt-4" });
     // Already at 5 — should be disabled if not selected (it IS selected here so this test case is adjusted)
     // Verify counter shows 5/5
     expect(screen.getByText("5/5")).toBeInTheDocument();
@@ -75,15 +74,15 @@ describe("ModelMultiSelect (inside ConfigSection)", () => {
 
   it("prevents duplicate selection via custom input", () => {
     useWizardStore.setState({
-      config: { ...useWizardStore.getState().config, models: ["gpt-4"] },
+      config: { ...useWizardStore.getState().config, models: ["gpt-4o"] },
     });
     render(<ConfigSection />);
     const customInput = screen.getByLabelText("커스텀 모델 입력");
-    fireEvent.change(customInput, { target: { value: "gpt-4" } });
+    fireEvent.change(customInput, { target: { value: "gpt-4o" } });
     const addBtn = customInput.nextElementSibling as HTMLButtonElement;
     fireEvent.click(addBtn);
     // Should not add duplicate
-    expect(useWizardStore.getState().config.models.filter((m) => m === "gpt-4")).toHaveLength(1);
+    expect(useWizardStore.getState().config.models.filter((m) => m === "gpt-4o")).toHaveLength(1);
   });
 
   it("allows adding a custom model", () => {

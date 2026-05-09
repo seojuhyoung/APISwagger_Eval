@@ -64,7 +64,56 @@ export class LLMError extends Error {
   }
 }
 
+export interface CallLLMOptions {
+  /** 429/503/timeout 시 자동 재시도 횟수 (기본 3) */
+  maxRetries?: number;
+  /** 백오프 base ms (기본 1000 → 1s, 2s, 4s + jitter) */
+  backoffBaseMs?: number;
+}
+
+const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+function isRetryable(err: unknown): boolean {
+  if (err instanceof LLMError) {
+    if (err.kind === "timeout") return true;
+    if (err.kind === "network") return true;
+    if (err.kind === "http" && err.status && RETRYABLE_STATUS.has(err.status))
+      return true;
+  }
+  return false;
+}
+
 export async function callLLM(
+  cfg: Pick<EvaluationConfig, "gatewayEndpoint" | "apiKey" | "timeoutSeconds">,
+  body: ChatCompletionsRequest,
+  signal?: AbortSignal,
+  options: CallLLMOptions = {}
+): Promise<ChatCompletionsResponse> {
+  const maxRetries = options.maxRetries ?? 5;
+  const baseMs = options.backoffBaseMs ?? 2000;
+
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (signal?.aborted) {
+      throw lastErr instanceof LLMError ? lastErr : new LLMError("Aborted", "network");
+    }
+    try {
+      return await callLLMOnce(cfg, body, signal);
+    } catch (err) {
+      lastErr = err;
+      if (!isRetryable(err) || attempt === maxRetries) {
+        throw err;
+      }
+      // exponential backoff with jitter — 1s, 2s, 4s ...
+      const waitMs = baseMs * Math.pow(2, attempt) + Math.random() * 500;
+      await sleepInterruptible(waitMs, signal);
+    }
+  }
+  // unreachable
+  throw lastErr ?? new LLMError("retry exhausted", "network");
+}
+
+async function callLLMOnce(
   cfg: Pick<EvaluationConfig, "gatewayEndpoint" | "apiKey" | "timeoutSeconds">,
   body: ChatCompletionsRequest,
   signal?: AbortSignal
@@ -109,6 +158,20 @@ export async function callLLM(
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function sleepInterruptible(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    if (signal) {
+      const onAbort = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
 }
 
 function mergeSignals(a: AbortSignal, b: AbortSignal): AbortSignal {

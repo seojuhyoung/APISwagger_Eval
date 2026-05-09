@@ -76,9 +76,14 @@ interface JudgeJSON {
 
 function parseJudgeJSON(content: string | null | undefined): JudgeJSON | null {
   if (!content) return null;
-  // JSON 모드를 지원하지 않는 모델 대비 — 첫 JSON 객체를 추출
-  const match = content.match(/\{[\s\S]*\}/);
-  const jsonText = match ? match[0] : content;
+  // 1) ```json ... ``` 블록 제거
+  const cleaned = content
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .trim();
+  // 2) 첫 JSON 객체 추출
+  const match = cleaned.match(/\{[\s\S]*\}/);
+  const jsonText = match ? match[0] : cleaned;
   try {
     const parsed = JSON.parse(jsonText) as Partial<JudgeJSON>;
     if (typeof parsed.score !== "number") return null;
@@ -86,8 +91,27 @@ function parseJudgeJSON(content: string | null | undefined): JudgeJSON | null {
     const comment = typeof parsed.comment === "string" ? parsed.comment : "";
     return { score, comment };
   } catch {
+    /* 3) JSON 파싱 실패 — 텍스트에서 0-100 숫자 회수 */
+    const numMatch = cleaned.match(/\b(\d{1,3})\s*(?:\/\s*100|점|score)?\b/i);
+    if (numMatch) {
+      const n = parseInt(numMatch[1]!, 10);
+      if (!Number.isNaN(n)) {
+        return {
+          score: Math.min(100, Math.max(0, n)),
+          comment: cleaned.slice(0, 200),
+        };
+      }
+    }
     return null;
   }
+}
+
+/**
+ * LLM Judge 실패 시 fallback — breakdown 메트릭으로 deterministic A1 산출.
+ * summary/description 제공 비율을 기반으로 0-100 추정.
+ */
+function fallbackFromBreakdown(b: { summaryProvidedRatio: number; paramsDescribedRatio: number }): number {
+  return Math.round(b.summaryProvidedRatio * 50 + b.paramsDescribedRatio * 50);
 }
 
 export async function computeStaticA1(
@@ -111,7 +135,7 @@ export async function computeStaticA1(
       { role: "user", content: USER_TEMPLATE(block) },
     ],
     temperature: 0.1,
-    max_tokens: 200,
+    max_tokens: 500,
     response_format: { type: "json_object" },
   };
 
@@ -120,13 +144,29 @@ export async function computeStaticA1(
     const content = resp.choices?.[0]?.message?.content ?? null;
     const parsed = parseJudgeJSON(content);
     if (!parsed) {
-      return { score: null, breakdown };
+      // LLM 응답은 받았지만 JSON 파싱 실패 — deterministic fallback 사용
+      const fallback = fallbackFromBreakdown(breakdown);
+      return {
+        score: fallback,
+        breakdown: {
+          ...breakdown,
+          judgeComment: `[LLM Judge 응답 파싱 실패 — breakdown 메트릭 fallback: ${fallback}/100]`,
+        },
+      };
     }
     return {
       score: parsed.score,
       breakdown: { ...breakdown, judgeComment: parsed.comment },
     };
-  } catch {
-    return { score: null, breakdown };
+  } catch (err) {
+    // LLM 호출 자체 실패 (network/auth/quota) — fallback
+    const fallback = fallbackFromBreakdown(breakdown);
+    return {
+      score: fallback,
+      breakdown: {
+        ...breakdown,
+        judgeComment: `[LLM Judge 호출 실패 — fallback ${fallback}/100; ${(err as Error).message ?? "unknown"}]`,
+      },
+    };
   }
 }

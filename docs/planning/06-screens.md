@@ -7,45 +7,52 @@
 
 ---
 
-## 1. One-page Wizard 개요
+## 1. One-page Wizard 개요 (Material 3 Design)
 
-### 1.1 디자인 철학
+### 1.1 디자인 철학 (2026-05-09 업데이트)
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ Header (sticky)                                             │
-│  Logo + Title + Help                                        │
+│ AppBar (h-16, bg-zinc-900, fixed z-50)                     │
+│  ├─ Hamburger + Logo chip + Title                          │
+│  ├─ Step context (Intake/Config/Run/Results)              │
+│  └─ Help button                                            │
 ├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│ [Section 1: Spec Intake] ← First scroll into view          │
-│  ├─ DropZone (drag files)                                 │
-│  ├─ Or PasteArea (monaco editor)                           │
-│  ├─ SpecSummaryCard (auto-computed)                        │
-│  ├─ XQuestionAutoFillModal (if coverage < 100%)            │
-│  └─ StaticDiagnosticPreview (A1, A2)                       │
-│                                                             │
-│ [Section 2: Configuration]                                  │
-│  ├─ EndpointInput (URL)                                    │
-│  ├─ ApiKeyInput (masked, sessionStorage)                   │
-│  ├─ ModelMultiSelect (user input + presets)                │
-│  ├─ RepetitionPicker (1/3/5 buttons)                       │
-│  └─ EstimatedCostBanner (warning if large)                 │
-│                                                             │
-│ [Section 3: Run]                                            │
-│  ├─ RunButton ([Evaluate] → [Cancel] during run)           │
-│  └─ ProgressMonitor (visual + stats)                       │
-│                                                             │
-│ [Section 4: Results]                                        │
-│  ├─ [Top Layout]                                            │
-│  │  ├─ ScoreSummaryHeader (model cards)                   │
-│  │  ├─ RadarChart (6-axis, multi-model overlay)           │
-│  │  └─ ModelCompareTable (detailed scores)                 │
-│  │                                                          │
-│  └─ [Bottom Layout]                                         │
-│     ├─ EndpointHeatmap (matrix)                            │
-│     ├─ EndpointDrilldownDrawer (on selection)              │
-│     └─ ExportButtons (PNG/JSON/Markdown)                   │
-│                                                             │
+│ ┌──────────────┐  ┌───────────────────────────────────┐    │
+│ │ Side Nav     │  │ main (ml-64 pt-20 max-w-6xl)     │    │
+│ │ w-64 ↔ w-16  │  │                                   │    │
+│ │ fixed top-16 │  │ [Section 1: Spec Intake]         │    │
+│ │              │  │  ├─ DropZone (drag files)        │    │
+│ │ 4 Steps:     │  │  ├─ Or PasteArea (monaco)        │    │
+│ │ ├─ FileUp    │  │  ├─ SpecSummaryCard              │    │
+│ │ ├─ Settings  │  │  ├─ XQuestionAutoFillModal       │    │
+│ │ ├─ Play      │  │  ├─ SpecPreview (endpoint list)  │    │
+│ │ └─ BarChart  │  │  ├─ SampleViewerModal button     │    │
+│ │ (현재 강조)   │  │  └─ (결과 후) 4단계 진단         │    │
+│ │              │  │                                   │    │
+│ │ 하단 상태:   │  │ [Section 2: Configuration]       │    │
+│ │ endpoints:35 │  │  ├─ Provider 라디오 (OpenAI/Gem) │    │
+│ │ params:152   │  │  ├─ EndpointInput                │    │
+│ │ done:✓       │  │  ├─ ApiKeyInput (masked)         │    │
+│ │              │  │  ├─ ModelMultiSelect (preset)    │    │
+│ │              │  │  ├─ RepetitionPicker             │    │
+│ │              │  │  └─ EstimatedCostBanner          │    │
+│ │              │  │                                   │    │
+│ │              │  │ [Section 3: Run]                 │    │
+│ │              │  │  ├─ RunButton + Cancel           │    │
+│ │              │  │  └─ ProgressMonitor              │    │
+│ │              │  │                                   │    │
+│ │              │  │ [Section 4: Results]             │    │
+│ │              │  │  ├─ StaticDiagnosticPreview      │    │
+│ │              │  │     (4단계 카드)                  │    │
+│ │              │  │  ├─ ScoreSummaryHeader           │    │
+│ │              │  │  ├─ RadarChart 6-axis            │    │
+│ │              │  │  ├─ ModelCompareTable            │    │
+│ │              │  │  ├─ EndpointHeatmap + Preview    │    │
+│ │              │  │  ├─ EndpointDrilldownDrawer      │    │
+│ │              │  │  └─ ExportButtons (PNG/JSON/MD)  │    │
+│ │              │  │                                   │    │
+│ └──────────────┘  └───────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────────┘
 ```
 

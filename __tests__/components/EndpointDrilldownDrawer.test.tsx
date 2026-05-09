@@ -1,7 +1,7 @@
 // @TASK P4/P5 — EndpointDrilldownDrawer unit tests
 // @TEST __tests__/components/EndpointDrilldownDrawer.test.tsx
 import React from "react";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { vi, describe, it, beforeEach, expect } from "vitest";
 import {
   EndpointDrilldownDrawer,

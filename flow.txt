@@ -1,0 +1,862 @@
+================================================================
+ Claude Code 세션 흐름 — Swagger LLM 친화성 평가 도구
+ 작업 디렉토리: C:\Users\manpa\apiswagger
+ 시작: 2026-05-05 (KST)
+================================================================
+
+본 파일은 현 세션의 완전한 verbatim transcript는 아니며, Claude Code 메인 컨텍스트가 보유한 단계·결정·산출물·검증 결과를 시간 순으로 재구성한 흐름 로그입니다.
+
+
+────────────────────────────────────────────────────────────────
+0. 세션 시작
+────────────────────────────────────────────────────────────────
+
+- 사용자: /socrates (모델: Opus 4.7 1M 컨텍스트)
+- 환경: Windows 11 / PowerShell, 디렉토리 비어있음(.claude/memory만 존재)
+- 디렉토리 이름 'apiswagger' 힌트로 추측 가능했으나, 추측 대신 본질부터 묻는 소크라테스 패턴 진입
+
+
+────────────────────────────────────────────────────────────────
+1. /socrates — 심층 기획 (Phase 0.5 ~ 3)
+────────────────────────────────────────────────────────────────
+
+[Phase 0.5 — 존재론적 탐색]
+첫 질문에 사용자가 다음 컨텍스트를 명확히 제시:
+  "Function Calling 전략 1 (구조화 도구 호출)이 산업 표준.
+   OpenAI Function Calling으로 OpenAPI 3.1의 주요 파라미터를 LLM에
+   넘겼을 때 인식 정확도를 점수로 표현하는 앱을 만들고 싶다.
+   Next.js + React 기반."
+
+→ 본질 정리:
+  • 입력: OpenAPI 3.1 Swagger
+  • 처리: LLM Function Calling 호환성 평가
+  • 출력: 점수
+  • 차별점: BFCL/ToolBench/ToolACE는 정해진 함수셋, 우리는 BYO-Spec
+
+[Phase 0.5 결정]
+1. 채점 방식: 동적 평가 (실제 LLM 호출 정확도 측정)
+2. 모델 범위: 멀티 프로바이더 비교 (OpenAI + Anthropic + Gemini)
+3. 출력 형식: 다차원 레이더 (BFCL 카테고리 차용)
+
+[Phase 0.5 후속 결정]
+4. 자연어 의도 출처: 별도 Generator 프로젝트가 OpenAPI 스펙의
+   x-question 필드에 자동 주입 (외부에서 들어옴)
+5. 실행 모드: Mock-only (스키마 일치 검증)
+6. 데이터 정책: 서버리스, 브라우저에서만 처리, 저장 0
+7. 인자 채점: Schema 검증(deterministic) + LLM-as-Judge 값 합리성
+8. LLM 연결: OpenAI 호환 endpoint 1개 (사내 게이트웨이가 라우팅)
+
+[Phase 0.7 — 경쟁 분석]
+- BFCL (Berkeley Function Calling Leaderboard): 정해진 함수셋 리더보드
+- Spectral / Redocly: 정적 lint만
+- Galileo / Patronus AI: 모델 평가 중심, 스펙 진단 X
+- API-Bank / ToolBench / ToolACE: 학술 벤치마크
+→ 차별점 자리: BYO-Spec × x-question × 사내 LLM 게이트웨이 진단
+
+[Phase 0.8 — 페르소나]
+Primary: Generator 개발자
+   ("자기 자동 생성 Swagger의 LLM 친화성 회귀 검증")
+Secondary: API 설계자/플랫폼 팀
+
+[Phase 0.9 — 비즈니스 모델]
+- 사내 전용 (private), 외부 공개 X
+- 수익화 없음
+- 성공 KPI: Generator 개선 사이클 시간 단축
+
+[Phase 1 — 핵심 기능 + 6축]
+F1: Spec Intake (드롭/붙여넣기, x-question 자동 추출/보충, 정적 진단)
+F2: Evaluation Engine (사내 LLM, 모델 다중, 반복 1/3/5, 진행 표시)
+F3: Diagnostic Radar (이중 레이아웃: 상단 레이더, 하단 endpoint 히트맵)
+
+6축 (정적 2 + 동적 4):
+  A1 Description Quality   (static, LLM-Judge)
+  A2 Schema Clarity         (static, deterministic 가중합)
+  A3 Endpoint Selection     (dynamic, deterministic)
+  A4 Required Args Coverage (dynamic, deterministic)
+  A5 Argument Plausibility  (dynamic, LLM-Judge)
+  A6 Refusal/Disambiguation (dynamic, deterministic)
+
+[Phase 1.5 — 기능 딥다이브]
+- x-question 누락 → 내부 LLM이 자동 보충
+- 규모 제한 없음, 사전에 호출수·시간 경고
+
+[Phase 2 — 화면 매핑]
+One-page Wizard (세로 흐름) — 4 sections + 1 modal + 1 drawer
+
+[Phase 2.5 — 기술 스택 확정]
+Next.js 15 (App Router) + React 19 + TypeScript 5.x
+Tailwind CSS + shadcn/ui
+Recharts (RadarChart 기본 지원)
+Zustand (persist 미사용) + Zod
+@scalar/openapi-parser (OpenAPI 3.1 견고)
+@monaco-editor/react
+CORS 우회: stateless Next.js API Route proxy (저장/로깅 0)
+
+[Phase 3 — 9개 기획 문서 생성 (docs-specialist 위임)]
+docs/planning/ 하위, 약 227KB / ~3,800 라인:
+  01-prd.md           15KB  목적·문제·솔루션·6축·트레이드오프
+  02-personas.md      20KB  Gen-Dev/API-Designer + JTBD + 시나리오
+  03-architecture.md  29KB  흐름도, stateless proxy, 모듈 구성
+  04-data-model.md    29KB  Zod 스키마 + TS 타입 시그니처
+  05-features.md      27KB  F1/F2/F3 + 6축 알고리즘
+  06-screens.md       54KB  One-page Wizard 4섹션 컴포넌트·상태·데이터
+  07-tech-stack.md    18KB  스택 + 트레이드오프 + 라이브러리 근거
+  08-roadmap.md       14KB  v1.0(8주 MVP)/v1.1/v2.0
+  09-risks.md         21KB  위험 12건 + 망하는 기획 4요건 자가검증
+
+
+────────────────────────────────────────────────────────────────
+2. /screen-spec — 화면 명세 (Phase 0 ~ 5)
+────────────────────────────────────────────────────────────────
+
+[Phase 0 — 도메인 리소스]
+specs/domain/resources.yaml — 17개 도메인 리소스 정의
+  swagger_spec, endpoint_descriptor, parameter_descriptor
+  x_question_set, autofill_candidate
+  evaluation_config, cost_estimate
+  evaluation_run, model_call_task, model_call_failure
+  model_call, parsed_function_call, type_violation
+  evaluation_result, model_score_summary, endpoint_score_row
+  static_diagnostic_result
+
+[Phase 1 — 화면 분해]
+specs/screens/index.yaml + 7 화면 YAML (1개 컨테이너 + 4 sections + 2 overlays)
+
+[Phase 2 — 화면별 명세 (docs-specialist 위임, 5+개)]
+1,337라인 총합:
+  index.yaml                            79
+  wizard.yaml                          109
+  wizard-intake.yaml                   175
+  wizard-config.yaml                   219
+  wizard-run.yaml                      173
+  wizard-result.yaml                   175
+  modal-x-question-autofill.yaml       152
+  drawer-endpoint-drilldown.yaml       255
+
+[Phase 3 — 공통 요소]
+specs/shared/types.yaml         AxisId, ScoreSeverity, RunState 등 enum 9종
+specs/shared/components.yaml    ScoreCell, ScoreBar, AxisLabel, SegmentedProgress 등 8종
+
+[Phase 4 — 도메인 커버리지 검증]
+모든 화면이 사용한 resource id 17개 모두 resources.yaml에 존재 — 정합성 OK
+
+[Phase 5 — Stitch 자동 체크]
+~/.claude/settings.json에 stitch 미설정 → 안내 후 건너뛰기 (사내 도구라 OK)
+
+
+────────────────────────────────────────────────────────────────
+3. /tasks-generator — Domain-Guarded 태스크 생성
+────────────────────────────────────────────────────────────────
+
+자동 감지: Domain-Guarded 모드 (resources.yaml + screens/*.yaml 둘 다 존재)
+ICV는 screen-spec Phase 4에서 통과했으므로 곧장 Phase 3-5 위임
+
+[산출물] docs/planning/06-tasks.md
+- 2,100 라인
+- 39개 태스크 (R:17 + S:6 + V:4 + T:10)
+- 7 Phase 분포:
+    Phase 0 (Setup):         5
+    Phase 1 (Foundation):    3
+    Phase 2 (Spec Intake):   7
+    Phase 3 (Configuration): 4
+    Phase 4 (Evaluation):    9
+    Phase 5 (Results):       6
+    Phase 6 (Polish):        5
+- 모든 R/S 태스크에 RED→GREEN→REFACTOR 강제
+- Mermaid 의존성 그래프 (DAG)
+- 자기검증: 화면 100% / 리소스 100% / TDD 100% ✅
+
+
+────────────────────────────────────────────────────────────────
+4. /project-bootstrap — Next.js 부트스트랩
+────────────────────────────────────────────────────────────────
+
+표준 setup_frontend.py 우회, 직접 부트스트랩 (속도)
+
+[작성한 설정 파일 16개]
+package.json, tsconfig.json, next.config.mjs, tailwind.config.ts,
+postcss.config.mjs, components.json, app/globals.css, app/layout.tsx,
+app/page.tsx, lib/utils.ts, next-env.d.ts, .gitignore,
+eslint.config.mjs, vitest.config.ts, vitest.setup.ts,
+playwright.config.ts, components/wizard/WizardContainer.tsx (placeholder)
+
+[디렉토리 스캐폴드]
+app/, lib/{parser,eval,export}/, store/, types/,
+components/{ui,wizard}/, __tests__/, e2e/
+
+[npm install 결과 (background, 2분)]
+709 packages 설치 완료
+
+[Next.js 15.1.7 CVE 알림]
+CVE-2025-66478 — 09-risks.md에 차후 패치 예정 메모
+
+[에이전트 팀 5종 — .claude/agents/]
+frontend-specialist.md   (메인 화면 + Zustand + shadcn + Recharts)
+backend-specialist.md    (lib/eval, lib/parser, /api/llm-proxy)
+test-specialist.md       (TDD RED 우선, Vitest + Playwright)
+security-specialist.md   (sessionStorage 정책, OWASP, SSRF)
+docs-specialist.md       (README + ADR + 사내 가이드)
+
+[추가 자료]
+.env.example
+docs/planning/ADR-001-architecture-decisions.md (11개 결정 기록)
+README.md (프로젝트 개요)
+.claude/commands/orchestrate.md
+
+
+────────────────────────────────────────────────────────────────
+5. /auto-orchestrate — P0~P6 자동 빌드
+────────────────────────────────────────────────────────────────
+
+39 태스크 개별 호출 시 컨텍스트 폭발 위험 → Phase 단위 sub-agent 위임으로 압축
+
+[Git init]
+git init -b main + 초기 commit (specs/docs/agents/tooling)
+
+[P1 (인프라) — 메인이 직접 작성]
+types/index.ts            420라인  17 도메인의 모든 Zod 스키마
+                                    + AxisId enum + AXIS_LABELS
+                                    + severityFromScore + SEVERITY_COLOR
+store/wizardStore.ts      130라인  Zustand 단일 store
+                                    + sessionStorage hydrate
+app/api/llm-proxy/route.ts 113라인  stateless proxy
+                                    + 30초 timeout
+                                    + https only + private host 차단
+lib/llmClient.ts          112라인  ChatCompletions 호환 래퍼
+                                    + AbortController + LLMError
+
+[P2-P3 — backend + frontend specialist 병렬 위임]
+
+backend-specialist 결과:
+  lib/parser/parseSwagger.ts        225라인 — 3.1 only, x-question 추출
+  lib/eval/staticA1.ts              132라인 — Description Quality(LLM-Judge)
+  lib/eval/staticA2.ts              116라인 — Schema Clarity(deterministic)
+  lib/eval/xQuestionAutofill.ts      89라인 — 누락 endpoint LLM 보충
+  lib/eval/costEstimate.ts           67라인 — 사전 호출수/비용 추정
+  __tests__/lib/*.test.ts (4 files) 13/13 테스트 통과 (3.69s)
+
+frontend-specialist 결과:
+  shadcn UI 13: button/input/label/card/badge/progress/tabs/dialog/
+                alert/slider/toast/toaster/tooltip/select
+  components/wizard/ 9:
+    WizardContainer.tsx     sticky header + 4섹션 합성
+    IntakeSection.tsx       DropZone + Tabs + 파싱 흐름
+    SpecSummaryCard.tsx     커버리지 progress + CTA
+    StaticDiagnosticPreview 2 column A1/A2
+    XQuestionAutoFillModal  Dialog + Edit/Keep/Remove
+    ConfigSection.tsx       URL/key/모델/반복/Advanced
+    EstimatedCostBanner     warning/normal 분기
+    RunSection.tsx          (placeholder)
+    ResultSection.tsx       (placeholder)
+  __tests__/components/ 4 files
+  npm test 23/23 통과, npm run build 성공
+
+[메인 fix — 인터페이스 mismatch]
+  parseSwagger 시그니처 (xq vs xqs)
+  computeCostEstimate 인자 형태
+  slider undefined check
+  XQuestionAutoFillModal const assertion 문법
+  IntakeSection.test HTMLElement undefined
+  EstimatedCostBanner.test act import
+
+[P4 평가 엔진 — 메인이 직접 작성]
+lib/eval/mockResponse.ts        OpenAPI responses → mock
+lib/eval/schemaValidator.ts     A4 (필수/타입/enum/format/pattern)
+lib/eval/endpointSelection.ts   A3 (chosen == expected)
+lib/eval/argPlausibility.ts     A5 LLM-Judge
+lib/eval/refusalScorer.ts       A6 (OOS + disambiguation)
+lib/eval/scoreAggregator.ts     6축 가중평균 + stdev + rank
+lib/eval/orchestrator.ts        endpoint × model × repetition
+                                concurrency + cancel + onProgress
+lib/export/exportPNG.ts         html2canvas 동적 import
+lib/export/exportJSON.ts        EvaluationResult JSON 다운로드
+lib/export/exportMarkdown.ts    포맷 리포트 .md 다운로드
+
+P4 단위 테스트 (메인 작성) 22/22 통과:
+  schemaValidator, endpointSelection, refusalScorer,
+  scoreAggregator, mockResponse
+
+[P5 RunSection + Result + Drilldown — frontend-specialist 위임]
+RunSection.tsx                  316라인 — RunButton 4-state 머신
+                                          + ProgressMonitor 4 sub-sections
+                                          + 250ms RAF throttle
+                                          + AbortController
+ResultSection.tsx               519라인 — ScoreSummaryHeader
+                                          + RadarChart6Axis (Recharts)
+                                          + ModelCompareTable (정렬)
+                                          + EndpointHeatmap (색상)
+                                          + Sticky footer 익스포트
+EndpointDrilldownDrawer.tsx     483라인 — 4 tabs (Scores / LLM Response /
+                                          All Repetitions / Improvement Tips)
+                                          + 모델 셀렉터 + initialTab prop
+__tests__/components/ +3, __tests__/lib/export/ +1
+53+10 테스트 통과, tsc 무오류
+
+[P6 검증]
+- npx tsc --noEmit            0 에러
+- npx vitest run              17 files / 98 tests 100% 통과 (21.83s)
+- npx next build              성공
+    Route /                   156 kB (262 kB First Load)
+    /api/llm-proxy            136 B (server-rendered)
+    /_not-found               986 B
+- 보안: API key sessionStorage만, proxy 로깅 0, https only
+
+[최종 commit]
+115a449 feat: implement Swagger LLM evaluator (P0~P6)
+8ed9e63 feat: initial scaffold (specs/docs/agents/tooling)
+
+
+────────────────────────────────────────────────────────────────
+6. dev 서버 실행 + 사용자 후속 요청
+────────────────────────────────────────────────────────────────
+
+[npm run dev]
+Next.js 15.1.7 Ready in 2.4s
+- Local:   http://localhost:3000
+- Network: http://192.168.29.169:3000
+- 실험기능: typedRoutes
+HTTP 200 OK
+
+[사용자 질문 1]
+"사내 LLM 연결 config 는 어디 있어?"
+→ 본 프로젝트는 서버 저장 0 원칙. UI Section 2에서 입력 + sessionStorage만.
+
+[사용자 요청 2]
+"config 설정할수 있도록 밖으로 빼줘"
+→ 외부 주입 3가지 방식 추가:
+
+  A. .env.local (NEXT_PUBLIC_DEFAULT_*)
+  B. /public/runtime-config.json (런타임, 빌드 없이)
+  C. UI 직접 입력 (sessionStorage, 항상 우선)
+
+  우선순위: sessionStorage > runtime-config.json > .env > 빈 값
+
+  추가 파일:
+    lib/runtimeConfig.ts                — env 읽기 + json fetch + merge
+    public/runtime-config.json          — placeholder
+    .env.example                        — NEXT_PUBLIC_DEFAULT_* 확장
+  수정 파일:
+    store/wizardStore.ts                — hydrateFromRuntimeJson 추가
+    components/wizard/WizardContainer.tsx — useEffect에서 두 hydrate 호출
+
+  보안 경고: .env의 NEXT_PUBLIC_*과 runtime-config.json은
+            모두 브라우저에 노출되므로 사내 폐쇄망 외부에 배포할 때는
+            apiKey를 반드시 비울 것.
+
+  검증: tsc 0 에러, vitest smoke 8/8 통과
+
+[사용자 질문 3]
+"지금 실행되고있나?"
+→ HTTP 200, dev 서버 살아있음.
+   경고 1건: html2canvas 미설치 (PNG 익스포트만 영향).
+   해소: npm i html2canvas
+
+[사용자 요청 4 — 현재]
+"클로드코드가 실행되고 지금 까지 화면에 나온 text 내용을
+ flow.txt 로 저장해줄수 있어?"
+→ 본 파일.
+
+
+────────────────────────────────────────────────────────────────
+7. 현재 프로젝트 상태 (한눈에)
+────────────────────────────────────────────────────────────────
+
+[디렉토리 구조]
+apiswagger/
+├── .claude/
+│   ├── agents/       5 specialist 정의
+│   ├── commands/     orchestrate.md
+│   └── memory/       last-session.json
+├── app/
+│   ├── api/llm-proxy/route.ts
+│   ├── globals.css
+│   ├── layout.tsx
+│   └── page.tsx
+├── components/
+│   ├── ui/           14 shadcn 컴포넌트
+│   └── wizard/       9 wizard 컴포넌트 + EndpointDrilldownDrawer
+├── docs/planning/
+│   ├── 01-prd.md ~ 09-risks.md
+│   ├── ADR-001-architecture-decisions.md
+│   └── 06-tasks.md
+├── e2e/              (placeholder)
+├── hooks/use-toast.ts
+├── lib/
+│   ├── eval/         11 모듈 (mock/schema/selection/plausibility/refusal/aggregator/orchestrator/A1/A2/autofill/cost)
+│   ├── export/       3 모듈 (PNG/JSON/Markdown)
+│   ├── parser/       parseSwagger.ts
+│   ├── llmClient.ts
+│   ├── runtimeConfig.ts (신규)
+│   └── utils.ts
+├── public/
+│   └── runtime-config.json (신규)
+├── specs/
+│   ├── domain/resources.yaml
+│   ├── screens/      8 YAML
+│   └── shared/       types.yaml + components.yaml
+├── store/wizardStore.ts
+├── types/index.ts
+├── __tests__/
+│   ├── components/   7 test files
+│   └── lib/          10 test files (export 포함)
+├── .env.example
+├── .gitignore
+├── README.md
+├── flow.txt          (본 파일)
+├── package.json
+├── package-lock.json
+├── tsconfig.json
+├── next.config.mjs
+├── tailwind.config.ts
+├── postcss.config.mjs
+├── eslint.config.mjs
+├── components.json
+├── playwright.config.ts
+├── vitest.config.ts
+└── vitest.setup.ts
+
+[메트릭]
+- TypeScript:   0 에러
+- 테스트:       17 파일 / 98+ 테스트 100% 통과
+- Build:        성공 (메인 156 kB)
+- Git:          2 commits, clean
+
+[보안 원칙]
+- API 키 영속 저장 0 (sessionStorage만, 페이지 닫으면 소멸)
+- LLM 프록시 로깅 0, 헤더 패스스루
+- 입력 스펙 메모리만, 디스크 0
+- https only, private host production 차단
+- runtime-config.json·.env의 NEXT_PUBLIC_*은 사내 폐쇄망 전용
+
+[남은 작업 (사용자 결정 시)]
+- E2E Playwright 시나리오 (P6-T3 placeholder)
+- A6 OOS(Out-Of-Spec) 시드 question 자동화
+
+
+────────────────────────────────────────────────────────────────
+8. 후속 개선 (2026-05-09 KST)
+────────────────────────────────────────────────────────────────
+
+[8.1 환경/의존성 정리]
+- Next.js 15.1.7 → 15.5.15 (CVE-2025-66478 패치)
+- eslint-config-next ^15.5.15
+- html2canvas 설치 (PNG 익스포트 활성)
+- next.config.mjs: experimental.typedRoutes → root level typedRoutes,
+                   outputFileTracingRoot 추가
+- eslint.config.mjs: ignores(.next/node_modules/coverage/public/...) 추가
+- tailwind.config.ts: tailwindcssAnimate ESM import로 통일
+- next-env.d.ts: routes.d.ts ref 추가
+- package.json overrides: dompurify 3.4.2 고정
+
+[8.2 외부 설정 가능성]
+- 사내 LLM 키만 받던 구조 → 다층 우선순위로 확장:
+    sessionStorage > /runtime-config.json > .env.local > 빈 값
+- 신규 파일:
+    lib/runtimeConfig.ts        — env 읽기 + json fetch + merge
+    public/runtime-config.json  — 운영자가 빌드 없이 갈아끼우는 정적 JSON
+- 확장 파일:
+    .env.example                — NEXT_PUBLIC_DEFAULT_*
+    store/wizardStore.ts        — hydrateFromRuntimeJson 추가
+
+[8.3 4단계 정적 진단]
+- AI가 OpenAPI 3.1을 읽는 4-stage 패턴 평가:
+    1차 관련성 (tags/summary/description/operationId)
+    2차 호출 가능성 (servers/security/securitySchemes/method)
+    3차 값 채우기 (parameters/requestBody/required/enum/format/example)
+    4차 결과 해석 (responses/content/headers/links/examples)
+- 신규 파일: lib/eval/staticStages.ts — deterministic 4단계 점수
+- types/index.ts: StaticDiagnosticResult.stages + STAGE_LABELS 추가
+- 단위 테스트: __tests__/lib/staticStages.test.ts (5/5 통과)
+- UI: StaticDiagnosticPreview에 4단계 카드 + 약점 단계 강조 + breakdown 펼침
+
+[8.4 풍부한 샘플 spec]
+- public/samples/meeting-room-rich.yaml — 사내 회의실 예약 API
+- 4단계 모두 갖춘 모범:
+    servers(prod·staging) / security(Bearer JWT) / securitySchemes
+    tags(rooms·reservations·notifications)
+    6개 endpoint × x-question 한국어 자연어 의도
+    parameters: type/format/enum/pattern/example/description/$ref
+    responses: 200/201/204/4xx/409 + content schema + examples + headers + links
+    components.schemas: Room/Reservation/Error 재사용
+- 신규 파일: components/wizard/SampleViewerModal.tsx
+    - YAML 전문 미리보기 (line/size 표시)
+    - 클립보드 복사 버튼
+    - [이 샘플 사용] 클릭 시 적용
+- IntakeSection 우상단 [샘플 보기] 버튼
+
+[8.5 Gemini API 프로바이더]
+- types/index.ts: Provider enum + PROVIDER_PRESETS
+- ConfigSection 최상단 2-옵션 라디오 카드:
+    "사내 OpenAI 호환 게이트웨이" / "Google Gemini API"
+- Gemini 선택 시 endpoint 자동 채움:
+    https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+- provider별 추천 모델 칩 동적 변경
+    openai_compatible: gpt-4o, gpt-4o-mini, gpt-4-turbo, claude-3-5-sonnet
+    gemini: gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.5-pro,
+            gemini-2.0-flash-exp
+    (gemini-2.0-flash·1.5 시리즈는 신규 사용자 deprecated로 제거)
+- 어댑터: Gemini OpenAI 호환 모드라 callLLM 그대로 사용 (Authorization Bearer)
+
+[8.6 안정성 개선]
+- callLLM 자동 backoff retry 추가:
+    408/425/429/500/502/503/504/timeout/network에 대해 5회 재시도
+    base 2s → 4s → 8s → 16s → 32s + jitter
+    AbortSignal 도중 중단 시 sleep 즉시 해제
+- orchestrator: 사용자 concurrency 그대로 사용 (Gemini 강제 1 제거)
+    무료 burst는 retry로 흡수
+- orchestrator: A1(Description Quality LLM-Judge) 자동 호출
+    runEvaluation 시작 시 staticDiagnostic.A1이 null이면 staticA1 호출
+    실패해도 평가는 계속 (silent null)
+- RunSection: 결과의 staticDiagnostic을 store에 반영
+    setStaticDiagnostic(result.staticDiagnostic) 호출
+
+[8.7 UX 버그 fix]
+- IntakeSection: spec 파싱 후 setStep("config") 누락 → 추가
+    drop / paste / 샘플 적용 3 흐름 모두에서 자동 진입
+    (이전엔 x-question 100% 커버리지 시 modal 안 떠서 step 멈춤)
+- ConfigSection [다음:실행 →] 클릭 시 resetRun + setResult(null) + setStep("run")
+- RunSection useEffect: step="run" + idle + spec/config 다 있으면 자동 handleStart
+    → ConfigSection [다음:실행] 한 번 클릭으로 즉시 새 평가 시작
+- RunSection FailuresPanel:
+    [재시도] = 빈 핸들러였음 → handleStart (전체 재평가) 연결
+    [계속] = setStep("result")
+- RAF throttle 마지막 갱신 누락 fix:
+    state==="done"|cancelled|failed 또는 percent===100 시 throttle 무시
+    → 진행률 5/6 멈춤 현상 해소
+- SpecSummaryCard: ScoreBar에 score={null} 하드코딩 버그 fix
+    store.staticDiagnostic 직접 구독 → A1·A2 실제 점수 표시
+- StaticDiagnosticPreview SeverityBadge:
+    "계산 중..." → "— 평가 후 산출" (A1 동적 산출 의미 명확화)
+- StaticDiagnosticPreview를 IntakeSection에서 ResultSection 상단으로 이동
+    → 평가 후 정적+동적 같이 보는 흐름
+
+[8.8 Material 3 디자인 토큰]
+- app/globals.css 전면 개편:
+    Primary = Material Indigo 600 (231 48% 48%)
+    Surface = 240 14% 99% (옅은 푸른빛 white)
+    Accent = 231 48% 94% (tonal indigo tint)
+    Radius = 0.75rem (Material Medium)
+    Elevation 1~5 그림자 유틸 (.shadow-elev-1 ~ .shadow-elev-5)
+    Surface tint 유틸
+- components/ui/button.tsx variants 확장:
+    default: filled + elevation 1 → 2 hover transition
+    tonal: 새 variant — Material tonal button (accent surface)
+    elevated: 새 variant — white surface + shadow
+    transition-all duration-200 + tracking-tight
+    sizes: sm h-8, default h-10/px-5, lg h-12/text-base
+- components/ui/card.tsx:
+    rounded-2xl + shadow-elev-1 → hover:shadow-elev-2 transition
+    border-border/60 (살짝 흐리게)
+    CardTitle text-lg (이전 text-2xl 너무 큼)
+- components/ui/input.tsx:
+    h-11 (Material Touch target 안전)
+    rounded-lg + transition-colors
+    hover:border-primary/40, focus:border-primary
+
+[8.9 Layout 개편 — Material AppBar + Side Navigation]
+- WizardContainer 전면 재작성:
+    상단 검은 AppBar (h-16, bg-zinc-900, fixed, z-50)
+        햄버거 토글 + 로고 칩 + 타이틀 + 서브타이틀 + 단계 컨텍스트 + 도움말
+        shadow-elev-3
+    좌측 Side Navigation (w-64 ↔ w-16 collapsible, fixed top-16)
+        4개 step 아이템 (FileUp/Settings/Play/BarChart3 lucide 아이콘)
+        현재 step 강조 (accent + dot 표시)
+        도달 가능 여부에 따라 disable
+        하단 상태 영역 (endpoint·param 수, 평가 완료 여부)
+    main 영역 (ml-64 또는 ml-16, pt-20, max-w-6xl)
+- step 변경 시 해당 섹션으로 smooth scroll
+- 단계 전환 가드:
+    intake: 항상 가능
+    config / run: spec 있으면
+    result: result 있으면
+
+[8.10 Swagger UI 스타일 endpoint preview]
+- 신규 파일: components/wizard/SpecPreview.tsx
+    Card 안에 max-h-96 스크롤 영역
+    tag별 그룹화 (Swagger UI 스타일)
+    method-colored 칩 (GET=emerald, POST=sky, PUT=amber, PATCH=violet,
+                       DELETE=rose, HEAD/OPTIONS=zinc)
+    검색 입력 (path/method/summary/operationId/tag)
+    endpoint 클릭 시 펼침:
+        description / operationId / parameters 표 / requestBody 유무
+        responses 코드 / x-question 강조 박스
+    x-q 미니 배지 (호버 툴팁)
+- IntakeSection: SpecSummaryCard 다음에 <SpecPreview /> 렌더
+
+
+[현재 디렉토리 구조 (변경분 추가)]
+components/wizard/
+  WizardContainer.tsx         (개편) AppBar + Sidebar + main grid
+  IntakeSection.tsx           (수정) 샘플 모달 + SpecPreview + setStep 추가
+  SpecSummaryCard.tsx         (수정) staticDiagnostic 직접 구독
+  StaticDiagnosticPreview.tsx (개편) 4단계 카드 + 평가 후 산출 라벨
+  SpecPreview.tsx             (신규) Swagger UI 스타일 endpoint preview
+  SampleViewerModal.tsx       (신규) YAML 전문 미리보기 + 복사
+  ConfigSection.tsx           (수정) Provider 라디오 + 재실행 트리거
+  RunSection.tsx              (수정) 자동 시작 + 재시도 핸들러 + throttle fix
+  ResultSection.tsx           (수정) StaticDiagnosticPreview 상단 추가
+
+lib/
+  llmClient.ts                (수정) 자동 backoff retry + sleepInterruptible
+  runtimeConfig.ts            (신규) env + runtime json merge
+  eval/
+    orchestrator.ts           (수정) A1 자동 호출 + concurrency 정리
+    staticStages.ts           (신규) 4단계 deterministic 점수
+
+types/index.ts                (확장) Provider, PROVIDER_PRESETS,
+                                       StageBreakdown, STAGE_LABELS
+
+public/
+  runtime-config.json         (신규) provider 포함 디폴트
+  samples/meeting-room-rich.yaml (신규) 4단계 모범 spec
+
+app/globals.css               (개편) Material 3 톤 토큰 + elevation utilities
+
+[테스트]
+- staticStages.test.ts 5/5 추가
+- ModelMultiSelect.test.tsx: preset 모델명 변경 반영
+- 전체: 18 파일 / 103 tests 100% 통과 (개편 후에도 유지)
+
+[보안 원칙 (변동 없음)]
+- API 키 sessionStorage only
+- /api/llm-proxy 로깅 0, https only
+- runtime-config.json·NEXT_PUBLIC_*은 사내 폐쇄망 전용 (외부 공개 시 apiKey 비우기)
+
+
+────────────────────────────────────────────────────────────────
+9. 알려진 한계 / 후속 검토
+────────────────────────────────────────────────────────────────
+
+- Gemini OpenAI 호환 엔드포인트가 가끔 v1main 라우팅 오류 (모델별)
+  → 신규 사용자는 2.5 시리즈만 권장
+- Gemini 무료 티어 RPM 10-15
+  → callLLM retry 5회/2-32s로 흡수 가능. 그래도 일별 RPD 소진 시 결제 활성화 필요
+- A6 (Refusal/Disambiguation)는 OOS 시드 question 미수집 + path 중복 그룹 적으면
+  점수가 0에 가까움. v2에서 OOS 시드 자동 생성 검토
+- E2E Playwright 시나리오 미작성
+- LLM 키 노출 위험: NEXT_PUBLIC_DEFAULT_API_KEY와 runtime-config.json apiKey는
+  브라우저 번들/정적 파일에 그대로. 외부 공개 시 반드시 비울 것.
+
+────────────────────────────────────────────────────────────────
+10. 후속 보강 #2 (2026-05-09 KST, 같은 날 밤)
+────────────────────────────────────────────────────────────────
+
+[10.1 Provider 3-옵션 확장]
+ConfigSection의 LLM 프로바이더 라디오 카드를 2 → 3:
+  openai     OpenAI ChatGPT API (api.openai.com 디폴트, gpt-4o 시리즈)
+  gemini     Google Gemini API (v1beta/openai 호환, 2.5 시리즈)
+  internal   사내 LLM 게이트웨이 (endpoint 자유 입력, 모델 직접 입력)
+
+- types/index.ts: ProviderSchema enum 변경
+  + migrateProvider() — "openai_compatible" → "internal" 자동 마이그레이션
+- internal 선택 시 모델 칩 풀이 비어있고 선택 모델도 없으면
+  안내 메시지: "사내에서 발급된 모델 ID를 직접 입력하세요"
+  (예: company-llm-v3, internal-gpt-fastest)
+- store/wizardStore.ts, lib/runtimeConfig.ts: clampProvider 마이그레이션 통일
+
+[10.2 requestBody 누수 — 핵심 평가 버그 fix]
+v1.0의 큰 결함 발견:
+  - LLM 도구 정의(buildParametersSchema)가 endpoint.parameters만 사용
+  - POST/PUT/PATCH의 requestBody.required·properties 누락
+  - 결과: POST endpoint의 LLM 함수 정의가 인자 0개 → LLM이 호출 거부
+         + schemaValidator도 body 미검증 → A4=100 잘못된 표시
+
+fix:
+  - lib/eval/orchestrator.ts buildParametersSchema:
+      requestBodySchema의 properties를 함수 인자에 merge
+      requestBodySchema.required도 함수 required에 합침
+      이름 충돌 시 path/query 우선
+  - lib/eval/schemaValidator.ts collectRequiredParams:
+      requestBody.required도 검증 대상에 ParameterDescriptor로 추가
+      type/format/enum/pattern 모두 추출
+  - 결과: POST /reservations에서 starts_at/ends_at/room_id/purpose 4개가
+         LLM에 정상 노출 → 호출 가능 + A4 정확 산출
+
+[10.3 CallLogPanel — API 호출 로그 (신규)]
+신규 components/wizard/CallLogPanel.tsx
+ResultSection 하단에 추가, 평가의 모든 LLM 호출을 카드에 정리:
+  summary 한 줄: status 아이콘 + endpoint + [model#rep] + latency + tokens +
+                A5 점수 + 상태 라벨
+  검색 입력 (endpoint/model/status)
+  클릭 펼침:
+    User intent (x-question)
+    Function call (matched 여부 + chosen vs expected)
+    Arguments JSON
+    Issues (missing/violations)
+    Judge verdict (A5 score + reason + confidence)
+    Raw LLM response (details 한 번 더 접힘)
+  status별 색상 아이콘 (success=emerald check, refusal=amber alert,
+                      schema_error=orange alert, timeout/network=rose x)
+
+[10.4 Refusal 표시 UX 정리]
+이전: refusal 시 Issues에 "missing required: from, to" 표시
+       → 호출 자체가 없는데 missing 표시는 무의미한 노이즈
+이제:
+  Issues 섹션은 chosenEndpointId가 있을 때만 표시
+  Arguments 섹션도 호출 있을 때만 표시
+  refusal 시 별도 진단 메시지:
+    "필수 파라미터 X를 의도에서 추론하지 못해 호출 포기 가능성.
+     parameter description hint나 default 정의로 개선됩니다."
+
+[10.5 샘플 spec LLM 친화도 보강]
+public/samples/meeting-room-rich.yaml 개정:
+  - GET /rooms.parameters.floor description:
+      "7층 → 7F, 1층 → 1F" 자연어 매핑 hint
+  - GET /reservations.parameters.from/to description:
+      ISO 8601 변환 가이드:
+        "오늘" → 그날 00:00:00+09:00
+        "내일" → 다음날 00:00:00+09:00
+        "다음주 월요일" → 차주 월요일 00:00:00+09:00
+        단일 일자의 to → 23:59:59+09:00
+  - GET /reservations.parameters.room_id description:
+      "7층 알파룸 → room-7-A" 매핑 hint
+  - POST /reservations.description:
+      자연어 → 인자 변환 가이드 (시간/duration/회의실명/purpose 기본값)
+  - components.schemas.ReservationCreate.{starts_at,ends_at,purpose,
+    attendees,room_id}.description: 각각 자연어 변환 규칙 명시
+  - x-question:
+      "내일 7층 회의실 예약 현황" → "내일(2026-05-10) 7층 ..."
+      "내일 오후 2시부터 ... 예약" → "내일(2026-05-10) 오후 2시부터 ..."
+      모호성 ↓
+
+기대 효과:
+  POST /reservations refusal → 호출 시도 + 정확한 인자 채움
+  A3 0 → 100 (refusal 해소)
+  A4 정확 검증
+  A5 80~100 (Judge가 합리적 인자 평가)
+
+[10.6 영향 받는 도큐먼트]
+- ADR-003-followup2-2026-05-09.md (신규)
+- 본 flow.txt § 10 (이 섹션)
+
+
+────────────────────────────────────────────────────────────────
+11. 알려진 한계 / 후속 검토 (갱신)
+────────────────────────────────────────────────────────────────
+
+- OOS(Out-Of-Spec) 시드 question 자동 수집 미구현
+  (A6 점수가 disambiguation에만 의존 — 일부 spec에서 0에 가까움)
+- requestBody의 nested object (object 안 object)는 1-level만 펼침
+  깊은 schema는 LLM에 전달은 되지만 schemaValidator type 검사가 표면만
+- E2E Playwright 시나리오 작성 미완 (P6-T3 placeholder 유지)
+- LLM 키 노출 위험: NEXT_PUBLIC_DEFAULT_API_KEY와 runtime-config.json apiKey는
+  브라우저 번들/정적 파일에 그대로. 외부 공개 시 반드시 비울 것.
+- Gemini 무료 티어 RPM 10-15는 retry 5회/2-32s로 흡수 가능. 일별 RPD 소진 시
+  결제 활성화 필요.
+
+────────────────────────────────────────────────────────────────
+12. 후속 보강 #3 (2026-05-09 KST, 같은 날 후반부)
+────────────────────────────────────────────────────────────────
+
+[12.1 system message에 시간 기준 + 호출 정책 자동 주입]
+배경: ADR-003에서 description hint를 보강했으나 Gemini가 여전히 refusal.
+원인: LLM에 "오늘이 며칠인지" 기준점 부재 + 보수적 호출 정책.
+
+orchestrator.singleCall의 system message를 강화:
+  - 현재 시각 (formatKstIso)
+  - 오늘 = formatKstDate(now)
+  - 내일 = formatKstDate(now + 24h)
+  - duration 자연어 변환 규칙 (1시간/30분/퇴근전까지)
+  - "추론 가능하면 반드시 호출"
+  - enum/required/optional 처리 정책
+헬퍼 함수 신규: formatKstDate(d), formatKstIso(d)
+max_tokens 200 → 800 (args truncation 방지)
+
+[12.2 tool_choice 옵션화 — auto vs required]
+배경: Gemini OpenAI 호환 모드에서 tool_choice="auto"일 때 함수 호출에 매우
+      보수적. system message 강화에도 일부 endpoint 거부 지속.
+
+types/index.ts:
+  ToolChoiceSchema = z.enum(["auto", "required"])
+  EvaluationConfig.toolChoice 추가 (default "required")
+
+orchestrator: tool_choice를 config.toolChoice ?? "required"로 사용
+ConfigSection 고급 옵션에 라디오 카드 2개:
+  required: 항상 함수 중 하나 호출. A3/A4/A5 평가에 적합. Gemini 권장
+  auto:     LLM이 호출 여부 자율. A6 Refusal 평가에 적합. Gemini 거부 잦음
+
+효과: gemini-2.5-pro로 평가 시 overall 0~30 → 74.3 향상
+
+[12.3 staticA1 LLM Judge fallback 강화]
+배경: A1이 "평가 후 산출"인데 평가 완료 후에도 — 표시 — 유지.
+원인: Gemini OpenAI 호환의 response_format json_object 미흡 →
+     LLM이 평문 응답 → JSON 파싱 실패 → silent null.
+
+staticA1.parseJudgeJSON 3-stage:
+  1) ```json ... ``` 블록 제거 후 JSON 파싱
+  2) 첫 JSON 객체 정규식 추출
+  3) 0-100 숫자 정규식 회수 (자연어에서 점수만 회수)
+실패 시 deterministic fallback:
+  fallbackFromBreakdown(b) = round(summaryProvidedRatio*50 + paramsDescribedRatio*50)
+  judgeComment에 "[LLM Judge 응답 파싱 실패 — fallback X/100]" 명시
+
+LLM 호출 자체 실패(network/auth/quota)도 같은 fallback + 사유 comment
+max_tokens 200 → 500
+
+결과: A1이 항상 채워짐. 0~50 fallback 또는 LLM 정상 점수.
+
+[12.4 RadarChart axis 라벨 한글 풀이 추가]
+이전: "Description / Schema / Selection / Args / Plausibility / Refusal"
+이후: "Description (설명 품질)" 등 영어 + 괄호 한글 풀이
+
+ResultSection.tsx의 RadarChart6Axis에 AXIS_KR 매핑 추가:
+  A1: "설명 품질"
+  A2: "스키마 명확성"
+  A3: "엔드포인트 선택"
+  A4: "필수 인자 충족"
+  A5: "인자 합리성"
+  A6: "거부·구분"
+
+[12.5 샘플 YAML → JSON 변환]
+public/samples/meeting-room-rich.json 신규 (yaml과 100% 동등 변환)
+IntakeSection.SAMPLE_PATH = "/samples/meeting-room-rich.json"
+loadedFilename 라벨 "meeting-room-rich.json (샘플)"
+yaml 파일은 보존 (둘 다 fetch 가능)
+
+확인된 사실: parseSwagger가 두 포맷을 동일한 객체로 파싱 →
+            평가 점수는 포맷과 무관 (yaml 64점 = json 64점).
+이는 시스템 정상 동작의 증거.
+
+[12.6 외부 표준 조사 — A2 점수 임계값]
+WebSearch 결과:
+  - BFCL V4: 평균 0.717, 1위 0.885 (Llama 3.1 405B)
+  - GPT-5.5 Pro: 90.1 (다른 leaderboard)
+  - arxiv 2509.20172: 오픈소스 LLM 완전정답 30%, 인자완성 40%
+  - OpenAPI → LLM 호환성 정적 점수의 "공식 임계값"은 학술 합의 부재
+
+본 도구 권장 임계값 (자체 산식 + 외부 자료 종합):
+  < 40: critical (hallucination 가능성 큼)
+  40-60: warning (호출은 가능하나 거부 잦음)
+  60-80: ok (실용 가능 — 본 샘플 64 위치)
+  80-90: good (production ready)
+  90+: excellent
+
+[12.7 FinalRecommendation — LLM이 작성하는 spec 개선 가이드]
+신규 lib/eval/finalDescription.ts:
+  generateFinalDescription({spec, result, cfg, judgeModel}) →
+    Promise<FinalDescriptionResult>
+  Input: 평가 결과 + spec 메타 + 약점 endpoint Top 3 + 호출 거부 통계
+  Output JSON:
+    summary, weakest_axis, weakest_axis_reason,
+    recommendations[]: { category, priority, endpoint, axis, issue,
+                          suggested_fix, expected_score_delta },
+    general_advice
+  실패 시 deterministic fallback (점수 기반 휴리스틱 가이드)
+
+신규 components/wizard/FinalRecommendation.tsx:
+  Card UI, ResultSection의 CallLogPanel 아래 위치
+  자동 1회 생성 (result.runId 변경 시) + [재생성] 버튼
+  loading/error/data 상태 분기
+  recommendation 카드:
+    priority 색상 배지 (high=rose, medium=amber, low=sky)
+    category/axis/endpoint 칩
+    "현재: ... / 개선: ... / +N점 예상"
+  generated timestamp + judge model 표시
+
+[12.8 영향 받는 도큐먼트]
+- ADR-004-followup3-2026-05-09.md (신규)
+- 본 flow.txt § 12
+
+================================================================
+End of flow.txt
+================================================================

@@ -1,0 +1,15 @@
+{
+  "_comment": "런타임 설정. 빌드 없이 사내 운영자가 직접 수정 가능. 빈 값은 환경변수(.env.local) 또는 사용자 입력으로 폴백됩니다.",
+  "_security": "apiKey는 정적 파일이라 누구나 fetch 가능합니다. 사내 폐쇄망 외부에 배포할 때는 반드시 비우세요.",
+
+  "provider": "openai_compatible",
+  "gateway": "",
+  "apiKey": "",
+  "models": [],
+  "judgeModel": "",
+  "repetitions": 1,
+  "temperature": 0.1,
+  "maxTokens": 200,
+  "timeoutSeconds": 30,
+  "concurrency": 3
+}

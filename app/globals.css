@@ -2,50 +2,75 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Material 3 inspired tokens — Indigo primary, larger radius, elevation shadows.
+ * shadcn 컴포넌트 그대로 사용하면서 토큰만 Material 톤으로 교체.
+ */
+
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 240 14% 99%;        /* Surface — 약간 푸른 빛 white */
+    --foreground: 240 10% 14%;        /* On-surface — 진한 회색 */
+
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 240 10% 14%;
+
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-    --radius: 0.5rem;
+    --popover-foreground: 240 10% 14%;
+
+    /* Primary = Material Indigo 600 */
+    --primary: 231 48% 48%;
+    --primary-foreground: 0 0% 100%;
+
+    /* Secondary = Material Surface variant (tonal) */
+    --secondary: 240 14% 95%;
+    --secondary-foreground: 240 6% 22%;
+
+    --muted: 240 14% 96%;
+    --muted-foreground: 240 4% 45%;
+
+    /* Accent = soft indigo tint (tonal button feel) */
+    --accent: 231 48% 94%;
+    --accent-foreground: 231 50% 28%;
+
+    --destructive: 0 75% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 240 10% 90%;
+    --input: 240 10% 90%;
+    --ring: 231 48% 48%;
+
+    --radius: 0.75rem;                /* Material Medium */
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+    --background: 240 8% 10%;
+    --foreground: 240 10% 95%;
+
+    --card: 240 8% 13%;
+    --card-foreground: 240 10% 95%;
+
+    --popover: 240 8% 13%;
+    --popover-foreground: 240 10% 95%;
+
+    --primary: 231 70% 70%;
+    --primary-foreground: 231 50% 12%;
+
+    --secondary: 240 6% 20%;
+    --secondary-foreground: 240 10% 95%;
+
+    --muted: 240 6% 18%;
+    --muted-foreground: 240 4% 65%;
+
+    --accent: 231 30% 25%;
+    --accent-foreground: 231 80% 88%;
+
+    --destructive: 0 65% 45%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 240 6% 22%;
+    --input: 240 6% 22%;
+    --ring: 231 70% 70%;
   }
 }
 
@@ -54,6 +79,49 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1;
+  }
+  h1, h2, h3, h4 {
+    letter-spacing: -0.01em;
+  }
+}
+
+/* Material 3 elevation shadows */
+@layer utilities {
+  .shadow-elev-1 {
+    box-shadow:
+      0 1px 2px 0 rgba(60, 64, 67, 0.06),
+      0 1px 3px 1px rgba(60, 64, 67, 0.06);
+  }
+  .shadow-elev-2 {
+    box-shadow:
+      0 1px 2px 0 rgba(60, 64, 67, 0.08),
+      0 2px 6px 2px rgba(60, 64, 67, 0.08);
+  }
+  .shadow-elev-3 {
+    box-shadow:
+      0 4px 8px 3px rgba(60, 64, 67, 0.10),
+      0 1px 3px 0 rgba(60, 64, 67, 0.08);
+  }
+  .shadow-elev-4 {
+    box-shadow:
+      0 6px 10px 4px rgba(60, 64, 67, 0.12),
+      0 2px 3px 0 rgba(60, 64, 67, 0.10);
+  }
+  .shadow-elev-5 {
+    box-shadow:
+      0 8px 12px 6px rgba(60, 64, 67, 0.14),
+      0 4px 4px 0 rgba(60, 64, 67, 0.12);
+  }
+
+  /* Surface tint (Material 3 tonal surface) */
+  .surface-tint {
+    background:
+      linear-gradient(
+        hsla(var(--primary) / 0.04),
+        hsla(var(--primary) / 0.04)
+      ),
+      hsl(var(--card));
   }
 }

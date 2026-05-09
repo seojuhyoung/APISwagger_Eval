@@ -46,7 +46,7 @@
 
 ### 2.1 Core Framework
 
-#### Next.js 15 (App Router)
+#### Next.js 15.5.15 (App Router)
 
 **선택 근거**:
 - ✅ React 19 네이티브 지원
@@ -55,6 +55,7 @@
 - ✅ Vercel 배포 최적화 (0 config)
 - ✅ TypeScript-first
 - ✅ Edge function 지원 (stateless proxy)
+- ✅ CVE-2025-66478 보안 패치 포함 (15.5.15)
 
 **트레이드오프**:
 - ❌ File-based routing (숨겨진 복잡도)
@@ -108,16 +109,17 @@
 }
 ```
 
-### 2.3 Styling
+### 2.3 Styling & Design System
 
-#### Tailwind CSS
+#### Tailwind CSS + Material 3 Design Tokens
 
 **선택 근거**:
 - ✅ Utility-first (빠른 개발)
-- ✅ Dark mode 내장
+- ✅ Dark mode 내장 (v1.1+)
 - ✅ Responsive design (간단)
 - ✅ Bundle 최적화 (purge)
 - ✅ JIT (즉시 컴파일)
+- ✅ Material 3 토큰: Primary Indigo, Elevation utilities, 0.75rem radius
 
 **설정**:
 ```js
@@ -338,14 +340,16 @@ const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
 </Suspense>
 ```
 
-### 2.8 HTTP Client
+### 2.8 HTTP Client & Retry
 
-#### Fetch API (내장)
+#### Fetch API (내장) + Exponential Backoff Retry
 
 **선택 근거**:
 - ✅ 브라우저 내장 (외부 의존성 0)
 - ✅ Promise 기반
 - ✅ TypeScript 지원
+- ✅ AbortSignal timeout 지원
+- ✅ Auto retry: 5회 (408/425/429/500/502/503/504/timeout) with 2s→32s backoff
 
 **대안 거부**:
 - ❌ axios (번들 14KB, 불필요한 기능)
@@ -500,7 +504,9 @@ CMD ["node", "server.js"]
 
 ## 4. 외부 의존성 (OpenAPI Parser)
 
-### 4.1 @scalar/openapi-parser
+### 4.1 @scalar/openapi-parser & html2canvas
+
+#### @scalar/openapi-parser
 
 **선택 근거**:
 - ✅ OpenAPI 3.1 완전 지원
@@ -514,6 +520,18 @@ CMD ["node", "server.js"]
 | @scalar | ✅ | 80KB | ✅ |
 | swagger-parser | ❌ (3.0만) | 100KB | ❌ |
 | apidom | ✅ | 200KB | ❌ (과도) |
+
+#### html2canvas
+
+**선택 근거**:
+- ✅ Recharts 레이더 차트 → PNG 변환
+- ✅ Client-side 렌더링 (서버 저장 0)
+- ✅ DOMPurify 3.4.2 고정 (보안)
+
+**설치**:
+```bash
+npm install html2canvas dompurify@3.4.2
+```
 
 **사용**:
 ```typescript

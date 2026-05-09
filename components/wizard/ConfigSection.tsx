@@ -12,8 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { EstimatedCostBanner } from "./EstimatedCostBanner";
 import { cn } from "@/lib/utils";
-
-const PRESET_MODELS = ["gpt-4", "gpt-4-turbo", "claude-3-sonnet", "claude-3-opus"];
+import { PROVIDER_PRESETS, migrateProvider, type Provider } from "@/types";
 const REPETITION_OPTIONS = [
   { value: 1 as const, label: "빠름", sub: "1회" },
   { value: 3 as const, label: "표준", sub: "3회" },
@@ -25,6 +24,8 @@ export function ConfigSection() {
   const config = useWizardStore((s) => s.config);
   const setConfig = useWizardStore((s) => s.setConfig);
   const setStep = useWizardStore((s) => s.setStep);
+  const resetRun = useWizardStore((s) => s.resetRun);
+  const setResult = useWizardStore((s) => s.setResult);
 
   const [showApiKey, setShowApiKey] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -46,6 +47,25 @@ export function ConfigSection() {
     setConfig({ gatewayEndpoint: value });
     setEndpointError(validateEndpoint(value));
   }
+
+  function handleProviderChange(next: Provider) {
+    const preset = PROVIDER_PRESETS[next];
+    // 사용자가 endpoint를 비워둔 상태면 provider 디폴트 자동 채움
+    const shouldFillEndpoint =
+      !config.gatewayEndpoint ||
+      (Object.values(PROVIDER_PRESETS) as Array<typeof PROVIDER_PRESETS[Provider]>)
+        .some((p) => p.defaultEndpoint && p.defaultEndpoint === config.gatewayEndpoint);
+    setConfig({
+      provider: next,
+      ...(shouldFillEndpoint && preset.defaultEndpoint
+        ? { gatewayEndpoint: preset.defaultEndpoint }
+        : {}),
+    });
+    setEndpointError(null);
+  }
+
+  const provider: Provider = migrateProvider(config.provider);
+  const presetModels = PROVIDER_PRESETS[provider].suggestedModels;
 
   function handleModelToggle(model: string) {
     const selected = config.models;
@@ -75,6 +95,42 @@ export function ConfigSection() {
       <div>
         <h2 className="text-xl font-semibold">2. 설정</h2>
         <p className="mt-1 text-sm text-muted-foreground">LLM 평가 파라미터를 설정합니다</p>
+      </div>
+
+      {/* LLM Provider — 2개 옵션 (사내 OpenAI 호환 / Gemini) */}
+      <div className="space-y-1.5">
+        <Label htmlFor="provider">LLM 프로바이더</Label>
+        <div
+          role="radiogroup"
+          aria-label="LLM 프로바이더 선택"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        >
+          {(Object.entries(PROVIDER_PRESETS) as Array<
+            [Provider, typeof PROVIDER_PRESETS[Provider]]
+          >).map(([key, preset]) => {
+            const selected = provider === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => handleProviderChange(key)}
+                className={cn(
+                  "rounded-md border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  selected
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:bg-muted/50"
+                )}
+              >
+                <div className="text-sm font-medium">{preset.label}</div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {preset.description}
+                </p>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* LLM Endpoint */}
@@ -133,8 +189,13 @@ export function ConfigSection() {
           <Label>모델 선택 (최대 5개)</Label>
           <span className="text-xs text-muted-foreground">{config.models.length}/5</span>
         </div>
+        {presetModels.length === 0 && config.models.length === 0 && (
+          <p className="rounded-md border border-dashed border-border/60 bg-muted/30 px-3 py-2 text-xs italic text-muted-foreground">
+            {PROVIDER_PRESETS[provider].modelInputHint ?? "모델 ID를 직접 입력하세요"}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2" role="group" aria-label="모델 선택">
-          {PRESET_MODELS.map((model) => {
+          {presetModels.map((model) => {
             const selected = config.models.includes(model);
             const disabled = !selected && config.models.length >= 5;
             return (
@@ -158,7 +219,7 @@ export function ConfigSection() {
           })}
         </div>
         {/* Custom model chips */}
-        {config.models.filter((m) => !PRESET_MODELS.includes(m)).map((m) => (
+        {config.models.filter((m) => !presetModels.includes(m)).map((m) => (
           <div key={m} className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary/10 px-3 py-1 text-sm">
             {m}
             <button
@@ -263,6 +324,40 @@ export function ConfigSection() {
               />
             </div>
 
+            {/* Tool choice */}
+            <div className="space-y-2">
+              <Label>Tool choice</Label>
+              <div role="radiogroup" className="grid grid-cols-2 gap-2">
+                {(["required", "auto"] as const).map((tc) => {
+                  const selected = (config.toolChoice ?? "required") === tc;
+                  return (
+                    <button
+                      key={tc}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setConfig({ toolChoice: tc })}
+                      className={cn(
+                        "rounded-md border px-3 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        selected
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:bg-muted/50"
+                      )}
+                    >
+                      <div className="font-medium">
+                        {tc === "required" ? "강제 호출 (required)" : "자율 (auto)"}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {tc === "required"
+                          ? "항상 함수 중 하나를 호출. A3/A4/A5 평가에 적합. Gemini 권장."
+                          : "LLM이 호출 여부 자율 판단. A6 Refusal 평가에 적합. Gemini는 보수적이라 거부 잦음."}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Timeout */}
             <div className="space-y-1.5">
               <Label htmlFor="timeout">타임아웃 (초)</Label>
@@ -307,7 +402,15 @@ export function ConfigSection() {
         <Button variant="outline" onClick={() => setStep("intake")}>
           ← 뒤로
         </Button>
-        <Button disabled={!canProceed} onClick={() => setStep("run")}>
+        <Button
+          disabled={!canProceed}
+          onClick={() => {
+            // 이전 평가 상태/결과 초기화 후 실행 단계로 — 재평가 트리거
+            resetRun();
+            setResult(null);
+            setStep("run");
+          }}
+        >
           다음: 실행 →
         </Button>
       </div>

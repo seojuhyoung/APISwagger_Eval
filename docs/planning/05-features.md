@@ -9,9 +9,9 @@
 
 | Feature | 설명 | 스코프 |
 |---------|------|--------|
-| **F1: Spec Intake** | OpenAPI 3.1 드롭/붙여넣기 + 파싱 + 정적 진단 | v1.0 |
-| **F2: Evaluation Engine** | LLM 호출 + 동적 점수 산출 | v1.0 |
-| **F3: Diagnostic Radar** | 6축 레이더 + endpoint 히트맵 + 드릴다운 | v1.0 |
+| **F1: Spec Intake** | OpenAPI 3.1 드롭/붙여넣기 + 파싱 + 정적 진단(A1,A2) + 4단계 진단 + 샘플 뷰어 | v1.0 |
+| **F2: Evaluation Engine** | 멀티 프로바이더(OpenAI/Gemini) + LLM 호출 + 자동 retry + 동적 점수 산출(A3-A6) | v1.0 |
+| **F3: Diagnostic Radar** | 6축 레이더 + endpoint 히트맵 + endpoint preview + 드릴다운 | v1.0 |
 
 ---
 

@@ -50,9 +50,13 @@ Generator 팀이 **각 endpoint에 `x-question: "자연어 의도"`** 필드를 
 | **BYO-Spec** | 사용자가 임의의 OpenAPI 3.1 YAML/JSON 드롭 가능 (3.0/2.0 거부) |
 | **x-question 기반** | endpoint마다 자연어 의도 (question) 필수. 누락 시 내부 LLM 자동 보충 |
 | **정적 + 동적 결합** | Description/Schema 정적 평가 + LLM Function Calling 동적 실행 + LLM-as-Judge 채점 |
+| **4단계 정적 진단** | AI가 OpenAPI를 읽는 흐름: 관련성 → 호출 가능성 → 값 채우기 → 결과 해석. 약점 단계 가시화. |
+| **멀티 프로바이더** | 사내 OpenAI 호환 게이트웨이 또는 Google Gemini API 선택 가능 |
 | **멀티 모델 비교** | 사용자가 3개 이상 모델 선택 → 각 모델마다 평가 → 레이더 오버레이 비교 |
 | **반복 실행** | 1/3/5회 반복 옵션 → 평균 + 표준편차로 안정성 측정 |
 | **이중 진단** | 상단: 6축 레이더 + 모델 비교 테이블 / 하단: endpoint 히트맵 + 드릴다운 |
+| **자동 Retry** | LLM 호출 실패 시 exponential backoff (2s→32s) 최대 5회 자동 재시도 |
+| **샘플 스펙** | 사내 회의실 API 모범 예시 (4단계 풍부, x-question 한국어) |
 | **서버리스** | 모든 사용자 데이터(스펙·키·결과)는 브라우저 sessionStorage에만 저장. 페이지 닫으면 소멸 |
 
 ### 2.3 주요 워크플로우

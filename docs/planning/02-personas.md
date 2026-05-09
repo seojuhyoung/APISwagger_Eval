@@ -358,10 +358,10 @@
 
 ---
 
-### 4.3 Scenario 3: 신규 Generator 평가 (평가 직후)
+### 4.3 Scenario 3: 신규 Generator 평가 및 멀티 프로바이더 검증 (평가 직후)
 
-**상황**: 새로운 외부 Generator 도입 검토  
-**목표**: 기존 Generator와 신규 Generator의 LLM 친화성 비교
+**상황**: 새로운 외부 Generator 도입 검토 + Gemini API 호환성 검증  
+**목표**: 기존 Generator와 신규 Generator의 LLM 친화성 비교, OpenAI vs Gemini 성능 차이 평가
 
 **스텝** (1시간):
 ```

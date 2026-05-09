@@ -51,8 +51,25 @@ export interface OrchestratorInput {
 export async function runEvaluation(
   input: OrchestratorInput
 ): Promise<EvaluationResult> {
-  const { spec, config, staticDiagnostic, signal } = input;
+  const { spec, config, signal } = input;
   const judgeModel = input.judgeModel ?? config.models[0]!;
+
+  // A1 (Description Quality LLM-Judge)는 정적이지만 LLM 호출이 필요하므로
+  // 사용자가 LLM 키를 입력한 평가 시작 시점에서 채워준다.
+  let staticDiagnostic = input.staticDiagnostic;
+  if (staticDiagnostic.A1 === null) {
+    try {
+      const { computeStaticA1 } = await import("./staticA1");
+      const a1 = await computeStaticA1(spec.endpoints, config, judgeModel);
+      staticDiagnostic = {
+        ...staticDiagnostic,
+        A1: a1.score,
+        A1_breakdown: a1.breakdown,
+      };
+    } catch {
+      // A1 실패는 평가 자체를 막지 않는다 — null 유지 + UI에서 "—"로 처리
+    }
+  }
 
   const endpointsWithQ = spec.endpoints.filter((e) => !!e.xQuestion);
   const tasks: { endpoint: EndpointDescriptor; model: string; rep: number }[] = [];
@@ -91,7 +108,8 @@ export async function runEvaluation(
     estimatedRemainingSec: null,
   });
 
-  // concurrency limited execution
+  // concurrency limited execution. 강제 throttle 없이 사용자 설정 그대로.
+  // 무료 티어/burst는 callLLM의 자동 backoff retry(5회 / 2-32s)로 흡수.
   const concurrency = Math.max(1, Math.min(config.concurrency, 8));
   let cursor = 0;
 
@@ -225,22 +243,40 @@ async function singleCall(args: SingleCallArgs): Promise<CallScore> {
   const tools = buildToolsForSpec(spec);
 
   const t0 = Date.now();
+  const now = new Date();
+  const todayKst = formatKstDate(now);
+  const tomorrowKst = formatKstDate(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+  const nowIsoKst = formatKstIso(now);
+
+  const systemPrompt = `당신은 OpenAPI 함수를 정확히 호출하는 도구입니다.
+
+핵심 규칙:
+1. 사용자 의도와 가장 잘 맞는 함수를 호출하세요. 추론 가능하면 반드시 호출하세요 — 인자가 모호해도 합리적 기본값으로 채우세요.
+2. 함수의 description에 명시된 자연어 → 인자 변환 규칙을 우선 따르세요.
+3. 시간 기준점:
+   - 현재 시각: ${nowIsoKst}
+   - 오늘 = ${todayKst} (KST 00:00:00+09:00 ~ 23:59:59+09:00)
+   - 내일 = ${tomorrowKst}
+4. duration 자연어:
+   - "1시간" / "한 시간동안" = 60분
+   - "30분" = 30분
+   - "퇴근 전까지" = 같은 날 18:00:00+09:00
+5. 명시되지 않은 optional 인자는 채우지 마세요.
+6. 명시되지 않은 required 인자는 description의 기본값 정책을 따르거나 가장 합리적인 값을 추론하여 채우세요.
+7. enum이 정의된 인자는 enum 값 중 의도에 가장 가까운 것을 선택하세요.`;
+
   const llmResp = await callLLM(
     config,
     {
       model,
       messages: [
-        {
-          role: "system",
-          content:
-            "당신은 사용자의 의도에 가장 잘 맞는 함수를 정확히 호출하는 도구입니다.",
-        },
+        { role: "system", content: systemPrompt },
         { role: "user", content: endpoint.xQuestion ?? "" },
       ],
       temperature: config.temperature,
-      max_tokens: config.maxTokens,
+      max_tokens: Math.max(config.maxTokens, 800),
       tools,
-      tool_choice: "auto",
+      tool_choice: config.toolChoice ?? "required",
     },
     signal
   );
@@ -339,6 +375,8 @@ function buildToolsForSpec(spec: SwaggerSpec): ChatToolDefinition[] {
 function buildParametersSchema(e: EndpointDescriptor): object {
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
+
+  // path / query / header parameters
   for (const p of e.parameters) {
     properties[p.name] = {
       type: p.type ?? "string",
@@ -349,11 +387,53 @@ function buildParametersSchema(e: EndpointDescriptor): object {
     };
     if (p.required) required.push(p.name);
   }
+
+  // requestBody fields (POST/PUT/PATCH) — LLM에게 body 인자도 노출
+  const rb = e.requestBodySchema as
+    | { properties?: Record<string, unknown>; required?: string[] }
+    | null
+    | undefined;
+  if (rb && typeof rb === "object") {
+    if (rb.properties) {
+      for (const [name, schema] of Object.entries(rb.properties)) {
+        // 이미 path/query에 같은 이름이 있으면 body는 스킵
+        if (!(name in properties)) {
+          properties[name] = schema;
+        }
+      }
+    }
+    if (Array.isArray(rb.required)) {
+      for (const name of rb.required) {
+        if (!required.includes(name)) required.push(name);
+      }
+    }
+  }
+
   return {
     type: "object",
     properties,
     ...(required.length ? { required } : {}),
   };
+}
+
+function formatKstDate(d: Date): string {
+  // KST = UTC+9
+  const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(kst.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function formatKstIso(d: Date): string {
+  const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(kst.getUTCDate()).padStart(2, "0");
+  const h = String(kst.getUTCHours()).padStart(2, "0");
+  const mn = String(kst.getUTCMinutes()).padStart(2, "0");
+  const s = String(kst.getUTCSeconds()).padStart(2, "0");
+  return `${y}-${m}-${day}T${h}:${mn}:${s}+09:00`;
 }
 
 const FN_SAFE_RE = /[^a-zA-Z0-9_]/g;

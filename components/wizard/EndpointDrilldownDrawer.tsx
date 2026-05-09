@@ -8,6 +8,7 @@ import React, { useMemo, useState } from "react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -426,17 +427,13 @@ export function EndpointDrilldownDrawer({
       <DialogContent
         className="sm:max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
         aria-label="엔드포인트 드릴다운"
-        aria-describedby="drilldown-description"
         data-testid="drilldown-drawer"
       >
         <DialogHeader className="flex-shrink-0">
           <DialogTitle className="font-mono text-sm">{endpointId}</DialogTitle>
-          <p
-            id="drilldown-description"
-            className="text-xs text-muted-foreground mt-1"
-          >
+          <DialogDescription className="text-xs text-muted-foreground mt-1">
             x-질문: &quot;{row.xQuestion}&quot;
-          </p>
+          </DialogDescription>
         </DialogHeader>
 
         {/* 모델 선택기 */}

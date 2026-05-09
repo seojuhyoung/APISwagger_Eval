@@ -640,6 +640,85 @@ Total: 8주 realistic ✅ (버퍼 0주)
 
 ---
 
+## 7.5 신규 위험 (2026-05-09 후속 개선)
+
+### RISK-T5: Gemini OpenAI 호환 엔드포인트 라우팅 오류
+
+| 항목 | 내용 |
+|------|------|
+| **설명** | Gemini OpenAI 호환 모드가 특정 모델에서 v1main 라우팅 오류 발생 → 호출 실패 |
+| **확률** | Possible (3) — 신규 프로바이더 통합 후 호환성 미지원 |
+| **영향** | Medium (3) — Gemini 선택 사용자만 영향 |
+| **Risk Level** | 9 (Yellow) |
+
+**완화책**:
+1. 테스트: 신규 사용자는 gemini-2.5 시리즈만 권장 (old 1.5/2.0 제외)
+2. 대안 엔드포인트 문서화
+3. 발생률 > 5% 시 v2에서 분기 처리 추가
+
+---
+
+### RISK-S3: NEXT_PUBLIC 환경변수 키 노출 (외부 배포)
+
+| 항목 | 내용 |
+|------|------|
+| **설명** | NEXT_PUBLIC_DEFAULT_API_KEY와 runtime-config.json이 브라우저 번들/정적 파일에 그대로 노출 |
+| **확률** | Likely (4) — 외부 배포 시 실수 가능성 높음 |
+| **영향** | Critical (5) — LLM API 무단 접근 |
+| **Risk Level** | 20 (Red) — Critical |
+
+**현재 상태**:
+- v1.0: 사내 폐쇄망 전용 가정
+- .env.example: NEXT_PUBLIC_DEFAULT_API_KEY="" (비어있음)
+
+**완화책**:
+1. **배포 가이드 경고** (배포 전 필수)
+   - README.md: "외부 공개 시 반드시 NEXT_PUBLIC_* 비우기"
+   - 체크리스트: apiKey 노출 여부 확인
+
+2. **런타임 검증** (나중에)
+   - public/runtime-config.json apiKey 비워있는지 확인 스크립트
+   - CI/CD: 배포 전 체크
+
+3. **OAuth2 검토** (v2.0)
+   - 서버 토큰 저장으로 전환
+   - .env.local은 NEXT_PUBLIC 미사용
+
+**책임자**: PM/DevOps, 배포 전 보안 검토  
+**검토 주기**: 매 배포 전  
+**상태**: Documented warning
+
+---
+
+### RISK-U1: 4단계 진단 UI 복잡도 불만
+
+| 항목 | 내용 |
+|------|------|
+| **설명** | A1/A2 + 4단계 breakdown = 6개 점수 동시 표시 → 사용자 인식 복잡도 증가 |
+| **확률** | Possible (3) — UX 피드백 의존적 |
+| **영향** | Medium (3) — 기능 폐기 또는 개선 필요 |
+| **Risk Level** | 9 (Yellow) |
+
+**완화책**:
+1. **UI 설계**: 4단계는 접을 수 있음 (default closed)
+   - "자세히 보기" toggle
+   - Advanced users만 확인
+
+2. **초기 피드백**: v1.0 출시 후 2주 내 사용자 5명 인터뷰
+   - "4단계가 도움이 되나?"
+   - 불만 > 50% → 가중치 재조정 또는 비활성화
+
+3. **버전 대응**:
+   - v1.0: 기본 활성 (정보 최대)
+   - v1.1: 토글 추가 (사용자 선택)
+   - v2.0: 설정 (개인화)
+
+**책임자**: Frontend specialist + PM  
+**검토 주기**: v1.0 출시 후 2주  
+**상태**: Monitoring
+
+---
+
 ## 8. 위험 모니터링 & 리뷰
 
 ### 8.1 리뷰 주기
@@ -665,34 +744,40 @@ Quarterly:
   - 계획 조정
 ```
 
-### 8.2 현재 위험 상태 (2026-05-05)
+### 8.2 현재 위험 상태 (2026-05-09 업데이트)
 
 ```
 Critical (Red):
-  - RISK-T1: LLM gateway 지연 (16)
+  - RISK-T1: LLM gateway 지연 (16) — retry 추가로 부분 완화
   - RISK-M1: Gen-Dev 미채택 (15)
   - RISK-S1: API Key 유출 (15)
+  - RISK-S3: NEXT_PUBLIC 키 노출 (20) — 신규 Critical
 
 Orange:
   - RISK-T2: sessionStorage 초과 (12)
   - RISK-T3: Swagger 파싱 오류 (12)
   - RISK-M2: 6축 신뢰도 (12)
+  - RISK-T5: Gemini 라우팅 오류 (9) — 신규
   - RISK-O2: LLM gateway API 변경 (8)
   - RISK-S2: 스펙 유출 (10)
   - RISK-H1: 개발자 부재 (10)
 
 Yellow:
   - RISK-T4: LLM 파싱 실패 (9)
+  - RISK-U1: 4단계 복잡도 (9) — 신규 UX
 
 Green:
   - RISK-O1: Vercel 중단 (4)
 ```
 
-### 8.3 액션 아이템
+### 8.3 액션 아이템 (2026-05-09 업데이트)
 
 | Risk | Action | Owner | Deadline |
 |------|--------|-------|----------|
 | T1, M1, S1 | Weekly sync | PM | Weekly |
+| T5 | Gemini 호환성 테스트 | Backend + QA | v1.0 배포 전 |
+| S3 | 배포 가이드 경고 추가 | PM/DevOps | v1.0 배포 전 |
+| U1 | 4단계 UI feedback | Frontend | v1.0 출시 후 2주 |
 | T2 | Size estimation 구현 | Frontend | Week 3 |
 | T3 | Error messaging 명확화 | Frontend | Week 3 |
 | M1 | Gen-Dev kickoff | PM | Week 1 |

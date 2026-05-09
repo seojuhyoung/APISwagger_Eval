@@ -25,24 +25,32 @@
 │  Client (Browser)                                          │
 │  ├─ React 19 + TypeScript 5.x                            │
 │  ├─ State: Zustand (persistent X, sessionStorage only)    │
-│  ├─ UI: shadcn/ui + Tailwind                             │
+│  ├─ Config: lib/runtimeConfig (env + json merge)         │
+│  ├─ UI: shadcn/ui + Tailwind + Material 3 tokens         │
+│  ├─ Layout: AppBar + Side Navigation                      │
 │  ├─ Charts: Recharts (6-axis radar)                       │
 │  └─ Validation: Zod (input/config/result)                │
 ├────────────────────────────────────────────────────────────┤
 │  Network Layer (Fetch API)                                │
-│  └─ All requests signed by browser, routed via /api/llm  │
+│  └─ All requests signed by browser                        │
+│     - /api/llm-proxy (OpenAI or Gemini)                  │
+│     - Auto retry: 408/429/500/502/503/504/timeout (5x)  │
 ├────────────────────────────────────────────────────────────┤
 │  Edge/Serverless (Next.js Route Handler)                  │
 │  ├─ /api/llm-proxy (stateless, headers passthrough)      │
 │  └─ /api/validate-openapi (optional, O3.1 precheck)     │
 ├────────────────────────────────────────────────────────────┤
-│  External LLM Gateway (사내)                              │
-│  ├─ OpenAI-compatible /v1/chat/completions interface     │
-│  ├─ Multi-model routing (GPT-4, Claude, etc.)           │
-│  └─ Rate limiting / Auth (API Key)                       │
+│  External LLM Providers                                    │
+│  ├─ Option A: 사내 OpenAI-compatible gateway             │
+│  │  └─ /v1/chat/completions (standard format)            │
+│  ├─ Option B: Google Gemini API                          │
+│  │  └─ /v1beta/openai/chat/completions (compat mode)    │
+│  └─ Rate limiting / Auth (API Key via sessionStorage)    │
 ├────────────────────────────────────────────────────────────┤
 │  Storage Layer                                             │
-│  ├─ Client: sessionStorage (Swagger YAML, Config, Results)
+│  ├─ Client: sessionStorage (Swagger, Config, Results)    │
+│  ├─ Public: /runtime-config.json (운영자 갈아끼우기)    │
+│  ├─ Env: NEXT_PUBLIC_DEFAULT_* (.env.local)             │
 │  ├─ Server: Deployment logs only (no user data)          │
 │  └─ User export: PNG/JSON/Markdown (to local disk)       │
 └────────────────────────────────────────────────────────────┘

@@ -59,7 +59,36 @@ export function validateFunctionCallArgs(
 }
 
 function collectRequiredParams(endpoint: EndpointDescriptor): ParameterDescriptor[] {
-  return endpoint.parameters.filter((p) => p.required);
+  const out: ParameterDescriptor[] = endpoint.parameters.filter((p) => p.required);
+
+  // requestBody.required도 검증 대상에 포함 (POST/PUT/PATCH)
+  const rb = endpoint.requestBodySchema as
+    | { properties?: Record<string, unknown>; required?: string[] }
+    | null
+    | undefined;
+  if (rb && typeof rb === "object" && Array.isArray(rb.required)) {
+    for (const name of rb.required) {
+      // 이미 path/query에 같은 이름이 있으면 중복 추가 X
+      if (out.some((p) => p.name === name)) continue;
+      const propSchemaRaw = (rb.properties?.[name] ?? {}) as Record<string, unknown>;
+      out.push({
+        name,
+        in: "body",
+        required: true,
+        type: typeof propSchemaRaw.type === "string" ? (propSchemaRaw.type as string) : null,
+        format: typeof propSchemaRaw.format === "string" ? (propSchemaRaw.format as string) : null,
+        enum: Array.isArray(propSchemaRaw.enum) ? (propSchemaRaw.enum as unknown[]) : null,
+        pattern: typeof propSchemaRaw.pattern === "string" ? (propSchemaRaw.pattern as string) : null,
+        example: undefined,
+        description:
+          typeof propSchemaRaw.description === "string"
+            ? (propSchemaRaw.description as string)
+            : null,
+        schemaRef: null,
+      });
+    }
+  }
+  return out;
 }
 
 function checkParam(param: ParameterDescriptor, value: unknown): TypeViolation | null {

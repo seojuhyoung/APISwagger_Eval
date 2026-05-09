@@ -9,6 +9,12 @@ import type {
   WizardStep,
   XQuestionSet,
 } from "@/types";
+import {
+  ENV_DEFAULTS,
+  fetchRuntimeJson,
+  mergeDefaults,
+  type RuntimeDefaults,
+} from "@/lib/runtimeConfig";
 
 const SS_KEY_API = "apiswagger.config.apiKey";
 const SS_KEY_GATEWAY = "apiswagger.config.gatewayEndpoint";
@@ -32,18 +38,24 @@ function writeSession(key: string, value: string) {
   }
 }
 
-const DEFAULT_CONFIG: EvaluationConfig = {
-  gatewayEndpoint: "",
-  apiKey: "",
-  models: [],
-  repetitions: 1,
-  temperature: 0.1,
-  maxTokens: 200,
-  timeoutSeconds: 30,
-  concurrency: 3,
-  endpointFilter: null,
-  gatewayReachable: null,
-};
+function configFromDefaults(d: RuntimeDefaults): EvaluationConfig {
+  return {
+    provider: d.provider,
+    gatewayEndpoint: d.gateway,
+    apiKey: d.apiKey,
+    models: [...d.models],
+    repetitions: d.repetitions,
+    temperature: d.temperature,
+    maxTokens: d.maxTokens,
+    timeoutSeconds: d.timeoutSeconds,
+    concurrency: d.concurrency,
+    toolChoice: "required",
+    endpointFilter: null,
+    gatewayReachable: null,
+  };
+}
+
+const DEFAULT_CONFIG: EvaluationConfig = configFromDefaults(ENV_DEFAULTS);
 
 const DEFAULT_RUN: EvaluationRun = {
   runId: "",
@@ -83,6 +95,7 @@ interface WizardState {
 
   // session-storage backed key handling
   hydrateFromSession: () => void;
+  hydrateFromRuntimeJson: () => Promise<void>;
   clearAll: () => void;
 }
 
@@ -117,17 +130,38 @@ export const useWizardStore = create<WizardState>((set, get) => ({
   setResult: (result) => set({ result }),
 
   hydrateFromSession: () => {
-    const apiKey = readSession(SS_KEY_API);
-    const gatewayEndpoint = readSession(SS_KEY_GATEWAY);
-    if (apiKey || gatewayEndpoint) {
-      set({
-        config: {
-          ...get().config,
-          apiKey,
-          gatewayEndpoint,
-        },
-      });
-    }
+    const sessionKey = readSession(SS_KEY_API);
+    const sessionGw = readSession(SS_KEY_GATEWAY);
+    const cur = get().config;
+    set({
+      config: {
+        ...cur,
+        // sessionStorage가 있으면 우선, 없으면 현재값(=env 디폴트) 유지
+        apiKey: sessionKey || cur.apiKey,
+        gatewayEndpoint: sessionGw || cur.gatewayEndpoint,
+      },
+    });
+  },
+
+  hydrateFromRuntimeJson: async () => {
+    const json = await fetchRuntimeJson();
+    if (!json || Object.keys(json).length === 0) return;
+    const merged = mergeDefaults(ENV_DEFAULTS, json);
+    const cur = get().config;
+    set({
+      config: {
+        ...cur,
+        // sessionStorage 입력은 보존, 비어있는 곳만 runtime json으로 채움
+        gatewayEndpoint: cur.gatewayEndpoint || merged.gateway,
+        apiKey: cur.apiKey || merged.apiKey,
+        models: cur.models.length > 0 ? cur.models : merged.models,
+        repetitions: cur.repetitions ?? merged.repetitions,
+        temperature: cur.temperature ?? merged.temperature,
+        maxTokens: cur.maxTokens ?? merged.maxTokens,
+        timeoutSeconds: cur.timeoutSeconds ?? merged.timeoutSeconds,
+        concurrency: cur.concurrency ?? merged.concurrency,
+      },
+    });
   },
 
   clearAll: () => {
