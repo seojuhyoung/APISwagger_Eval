@@ -43,3 +43,6 @@ next-env.d.ts
 
 # Claude Code 세션 메타 (사용자 환경별 데이터)
 .claude/memory/
+
+# PNG export 결과물 (스크린샷 docs/screenshots에는 보존)
+/swagger-eval-*.png
