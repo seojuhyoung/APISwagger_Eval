@@ -2,12 +2,6 @@
 
 > OpenAPI 3.1 Swagger의 LLM Function Calling 호환성을 6축 다차원 레이더로 진단하는 사내 도구.
 
-## 평가 결과 예시
-
-![평가 결과 화면 — 6축 레이더 + 모델 비교 + endpoint 히트맵 + API 호출 로그 + 최종 description](docs/screenshots/result-example.png)
-
-> 정적 진단(A1·A2) + 4단계 흐름 진단 + 6축 레이더(모델별 오버레이) + endpoint 히트맵 + API 호출 로그 + LLM이 작성한 spec 개선 가이드까지 한 화면.
-
 ## 개요
 
 - **입력**: OpenAPI 3.1 스펙 (외부 Generator가 자동 생성, 각 endpoint에 `x-question` 자연어 의도 포함)
@@ -41,6 +35,12 @@ npm install
 npm run dev
 # http://localhost:3000
 ```
+
+## 평가 결과 예시
+
+![평가 결과 화면 — 6축 레이더 + 모델 비교 + endpoint 히트맵 + API 호출 로그 + 최종 description](docs/screenshots/result-example.png)
+
+> 정적 진단(A1·A2) + 4단계 흐름 진단 + 6축 레이더(모델별 오버레이) + endpoint 히트맵 + API 호출 로그 + LLM이 작성한 spec 개선 가이드까지 한 화면.
 
 ## 디렉토리
 
