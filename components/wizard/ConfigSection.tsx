@@ -36,7 +36,10 @@ export function ConfigSection() {
     if (!url) return null;
     try {
       const u = new URL(url);
-      if (!u.protocol.startsWith("https")) return "https:// URL만 허용됩니다";
+      const allowed = PROVIDER_PRESETS[provider].allowedProtocols;
+      if (!allowed.includes(u.protocol as "https:" | "http:")) {
+        return `${allowed.join("/")} URL만 허용됩니다`;
+      }
       return null;
     } catch {
       return "유효한 URL 형식이 아닙니다";
@@ -86,7 +89,7 @@ export function ConfigSection() {
 
   const canProceed =
     !endpointError &&
-    config.gatewayEndpoint.startsWith("https://") &&
+    /^https?:\/\//.test(config.gatewayEndpoint) &&
     config.apiKey.length > 0 &&
     config.models.length >= 1;
 
@@ -156,7 +159,7 @@ export function ConfigSection() {
       {/* API Key */}
       <div className="space-y-1.5">
         <Label htmlFor="api-key">
-          API 키
+          {provider === "internal" ? "Authorization 헤더 값" : "API 키"}
           <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
             <Lock className="h-3 w-3" />
             세션 동안만 저장 (sessionStorage)
@@ -166,21 +169,27 @@ export function ConfigSection() {
           <Input
             id="api-key"
             type={showApiKey ? "text" : "password"}
-            placeholder="sk-..."
+            placeholder={PROVIDER_PRESETS[provider].apiKeyHint}
             value={config.apiKey}
             onChange={(e) => setConfig({ apiKey: e.target.value })}
-            className="pr-10"
+            className="pr-10 font-mono text-xs"
             autoComplete="off"
           />
           <button
             type="button"
             onClick={() => setShowApiKey((v) => !v)}
             className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-            aria-label={showApiKey ? "API 키 숨기기" : "API 키 표시"}
+            aria-label={showApiKey ? "키 숨기기" : "키 표시"}
           >
             {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
+        {provider === "internal" && (
+          <p className="rounded-md border border-amber-300/40 bg-amber-50/40 px-2.5 py-1.5 text-[11px] text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+            ⚠️ 사내 LLM은 Authorization 헤더 값 전체를 입력하세요 (Bearer prefix 자동으로 안 붙음).
+            예: <code className="font-mono">credetial:TICKET-xxxxxx</code>
+          </p>
+        )}
       </div>
 
       {/* Model Multi-select */}

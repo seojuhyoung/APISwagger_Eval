@@ -1,4 +1,4 @@
-import type { EvaluationConfig } from "@/types";
+import { PROVIDER_PRESETS, type EvaluationConfig } from "@/types";
 
 /**
  * 사내 LLM Gateway 호출 — 항상 /api/llm-proxy 경유.
@@ -84,7 +84,10 @@ function isRetryable(err: unknown): boolean {
 }
 
 export async function callLLM(
-  cfg: Pick<EvaluationConfig, "gatewayEndpoint" | "apiKey" | "timeoutSeconds">,
+  cfg: Pick<
+    EvaluationConfig,
+    "gatewayEndpoint" | "apiKey" | "timeoutSeconds" | "provider"
+  >,
   body: ChatCompletionsRequest,
   signal?: AbortSignal,
   options: CallLLMOptions = {}
@@ -114,7 +117,10 @@ export async function callLLM(
 }
 
 async function callLLMOnce(
-  cfg: Pick<EvaluationConfig, "gatewayEndpoint" | "apiKey" | "timeoutSeconds">,
+  cfg: Pick<
+    EvaluationConfig,
+    "gatewayEndpoint" | "apiKey" | "timeoutSeconds" | "provider"
+  >,
   body: ChatCompletionsRequest,
   signal?: AbortSignal
 ): Promise<ChatCompletionsResponse> {
@@ -124,12 +130,22 @@ async function callLLMOnce(
     ? mergeSignals(signal, ac.signal)
     : ac.signal;
 
+  // provider별 Authorization 헤더 prefix.
+  //  - OpenAI / Gemini: "Bearer "
+  //  - 사내 LLM (internal): "" — 사용자가 입력한 키 전체를 헤더 값 그대로
+  //    (예: "credetial:TICKET-xxx", 또는 사내 게이트웨이가 요구하는 임의 형식)
+  const providerKey = cfg.provider ?? "internal";
+  const preset = PROVIDER_PRESETS[
+    providerKey as keyof typeof PROVIDER_PRESETS
+  ];
+  const authHeader = `${preset?.authPrefix ?? ""}${cfg.apiKey}`;
+
   try {
     const res = await fetch("/api/llm-proxy", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${cfg.apiKey}`,
+        Authorization: authHeader,
         "X-Target-Endpoint": cfg.gatewayEndpoint,
       },
       body: JSON.stringify(body),

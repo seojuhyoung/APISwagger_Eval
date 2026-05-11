@@ -151,6 +151,16 @@ export interface ProviderPreset {
   suggestedModels: string[];
   /** 모델 칩이 비어있을 때 화면에 보여줄 입력 안내 */
   modelInputHint?: string;
+  /**
+   * Authorization 헤더 prefix.
+   *  - "Bearer " : OpenAI / Gemini 등 표준
+   *  - ""        : 사용자가 입력한 키 전체를 헤더 값 그대로 사용 (예: "credetial:TICKET-xxx")
+   */
+  authPrefix: string;
+  /** API 키 입력란 placeholder + 안내 (사내 형식 등) */
+  apiKeyHint: string;
+  /** endpoint URL 입력 시 허용되는 프로토콜 */
+  allowedProtocols: ("https:" | "http:")[];
 }
 
 export const PROVIDER_PRESETS: Record<Provider, ProviderPreset> = {
@@ -160,6 +170,9 @@ export const PROVIDER_PRESETS: Record<Provider, ProviderPreset> = {
       "OpenAI 공식 API (api.openai.com). 결제 등록 + sk-... 키 필수.",
     defaultEndpoint: "https://api.openai.com/v1/chat/completions",
     suggestedModels: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-4.1-mini"],
+    authPrefix: "Bearer ",
+    apiKeyHint: "sk-...",
+    allowedProtocols: ["https:"],
   },
   gemini: {
     label: "Google Gemini API",
@@ -172,15 +185,22 @@ export const PROVIDER_PRESETS: Record<Provider, ProviderPreset> = {
       "gemini-2.5-flash-lite",
       "gemini-2.5-pro",
     ],
+    authPrefix: "Bearer ",
+    apiKeyHint: "AIzaSy...",
+    allowedProtocols: ["https:"],
   },
   internal: {
     label: "사내 LLM 게이트웨이",
     description:
-      "사내 OpenAI 호환 endpoint (회사 게이트웨이가 라우팅). 모델 이름은 직접 입력.",
+      "사내 OpenAI 호환 endpoint (회사 게이트웨이가 라우팅). 사내망 http 허용. Authorization 헤더 형식이 표준과 다를 수 있음 (예: 'credetial:TICKET-...').",
     defaultEndpoint: "",
     suggestedModels: [],
     modelInputHint:
       "사내에서 발급된 모델 ID를 직접 입력하세요 (예: company-llm-v3, internal-gpt-fastest)",
+    // 사내 게이트웨이는 Bearer 없이 키 형식이 다양 — 사용자가 입력한 전체 문자열을 헤더 값 그대로 사용
+    authPrefix: "",
+    apiKeyHint: "credetial:TICKET-... 또는 Bearer xxx 등 사내 게이트웨이가 요구하는 헤더 값 전체",
+    allowedProtocols: ["https:", "http:"],
   },
 };
 
@@ -200,10 +220,14 @@ export type ToolChoice = z.infer<typeof ToolChoiceSchema>;
 
 export const EvaluationConfigSchema = z.object({
   provider: ProviderSchema.default("internal").optional(),
+  // http 또는 https 허용 — provider별 추가 검증은 UI에서 처리
   gatewayEndpoint: z
     .string()
     .url()
-    .refine((u) => u.startsWith("https://"), "https URL only"),
+    .refine(
+      (u) => u.startsWith("https://") || u.startsWith("http://"),
+      "http:// 또는 https:// URL만 허용"
+    ),
   apiKey: z.string().min(1),
   models: z.array(z.string().min(1)).min(1).max(5),
   repetitions: z.union([z.literal(1), z.literal(3), z.literal(5)]).default(1),

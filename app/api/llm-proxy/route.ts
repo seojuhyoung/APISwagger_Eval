@@ -29,6 +29,8 @@ const PRIVATE_HOST_PATTERNS = [
   /^172\.(1[6-9]|2\d|3[0-1])\./,
   /^::1$/,
   /^fe80:/i,
+  // 사내 도메인 일반 패턴 — *.company.local, *.internal, *.corp 등
+  /\.(local|internal|corp|intra|lan)$/i,
 ];
 
 function isPrivateHost(hostname: string): boolean {
@@ -36,13 +38,18 @@ function isPrivateHost(hostname: string): boolean {
 }
 
 function validateTarget(url: URL): { ok: true } | { ok: false; reason: string } {
-  if (url.protocol !== "https:") {
-    return { ok: false, reason: "https only" };
+  // https는 항상 허용 / http는 사내 사설 호스트 또는 dev 환경에서만 허용
+  if (url.protocol === "https:") {
+    return { ok: true };
   }
-  if (!ALLOW_PRIVATE && isPrivateHost(url.hostname)) {
-    return { ok: false, reason: "private host blocked in production" };
+  if (url.protocol === "http:") {
+    if (isPrivateHost(url.hostname) || ALLOW_PRIVATE) {
+      // 사내망 사설 IP/호스트는 http 허용 (사내 LLM 게이트웨이용)
+      return { ok: true };
+    }
+    return { ok: false, reason: "http는 사내 사설망에서만 허용 (공인 IP·도메인 차단)" };
   }
-  return { ok: true };
+  return { ok: false, reason: "http:// 또는 https://만 허용" };
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
