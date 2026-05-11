@@ -857,6 +857,70 @@ WebSearch 결과:
 - ADR-004-followup3-2026-05-09.md (신규)
 - 본 flow.txt § 12
 
+────────────────────────────────────────────────────────────────
+13. 후속 보강 #4 — 사내 LLM 지원 (2026-05-11 KST)
+────────────────────────────────────────────────────────────────
+
+[13.1 배경]
+ADR-002~004까지는 OpenAI 호환 + Bearer 인증을 전제했으나,
+실제 사내 LLM 게이트웨이는:
+  - endpoint가 http:// (사내망 사설 호스트)
+  - Authorization 헤더가 "Bearer ..."가 아닌
+    "credetial:TICKET-xxxxxx" 같은 비표준 형식
+ADR-001의 Primary 사용 케이스(사내 도구)이므로 반영 필수.
+
+[13.2 ProviderPreset 확장]
+새 3개 필드:
+  authPrefix:        Authorization 헤더 prefix
+  apiKeyHint:        placeholder/안내
+  allowedProtocols:  ("https:" | "http:")[]
+
+provider별 정책:
+  openai:   Bearer + https only
+  gemini:   Bearer + https only
+  internal: "" (prefix 없음) + https + http
+
+internal의 authPrefix=""는 사용자 입력 전체가 Authorization 값.
+
+[13.3 코드 변경]
+- types/index.ts:
+    ProviderPreset 확장
+    EvaluationConfigSchema.gatewayEndpoint refine
+      "https://" only → "https://" 또는 "http://"
+- lib/llmClient.ts:
+    callLLM/callLLMOnce cfg에 provider 추가
+    Authorization 헤더 = `${preset.authPrefix}${cfg.apiKey}`
+- app/api/llm-proxy/route.ts:
+    validateTarget — http는 사내 사설 호스트 또는 ALLOW_PRIVATE일 때만
+    PRIVATE_HOST_PATTERNS에 사내 도메인 추가
+      (.local / .internal / .corp / .intra / .lan)
+- components/wizard/ConfigSection.tsx:
+    validateEndpoint — provider의 allowedProtocols 기반
+    canProceed — https/http 둘 다 통과
+    API 키 영역:
+      Label: "API 키" → "Authorization 헤더 값" (internal 시)
+      placeholder = preset.apiKeyHint
+      입력란 폰트 mono
+      internal 선택 시 노란 경고 배너:
+        "⚠️ 사내 LLM은 Authorization 헤더 값 전체를 입력하세요
+         (Bearer prefix 자동으로 안 붙음).
+         예: credetial:TICKET-xxxxxx"
+
+[13.4 보안 영향]
+- API 키 sessionStorage 정책 유지
+- proxy 로깅 0 유지
+- 사내 도메인 외 http 차단 유지 (SSRF 완화)
+- ADR-001의 https-only 원칙은 internal에 한해 명시적 예외
+
+[13.5 영향 받는 도큐먼트]
+- ADR-005-internal-llm-auth-2026-05-11.md (신규)
+- 본 flow.txt § 13
+
+[13.6 알려진 한계]
+- 사내 LLM 응답이 OpenAI 호환이 아니면 별도 어댑터 필요 (v2)
+- UI(ConfigSection) + proxy(route.ts) 두 곳에서 protocol/host 검증 중복
+- 사용자가 Authorization 헤더 값을 잘못 입력하면 401/403 (UI 경고로 완화)
+
 ================================================================
 End of flow.txt
 ================================================================
